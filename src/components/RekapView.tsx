@@ -124,10 +124,11 @@ export const RekapView: React.FC<RekapViewProps> = ({
   const [incTrain, setIncTrain] = useState<string>('');
   const [incDesc, setIncDesc] = useState<string>('');
 
-  const isHistoricalSeason = isNataru && seasonYear <= 2025;
+  const hasHistYear = Boolean(history[String(seasonYear)]?.p);
+  const isHistoricalSeason = isNataru && seasonYear <= 2025 && hasHistYear;
   const compYear = seasonYear - 1;
   const effectiveDecPrePosko = isNataru
-    ? getEffectiveDecPrePosko(seasonYear, settings.decPrePosko ?? 0)
+    ? getEffectiveDecPrePosko(seasonYear, settings.decPrePosko ?? 0, hasHistYear)
     : 0;
 
   const seasonSeries = useMemo(
@@ -158,7 +159,8 @@ export const RekapView: React.FC<RekapViewProps> = ({
         compSeries.p,
         effectiveDecPrePosko,
         posko.dayDate,
-        totalDays
+        totalDays,
+        hasHistYear
       );
     }
     let runPosko = 0;
@@ -192,7 +194,8 @@ export const RekapView: React.FC<RekapViewProps> = ({
     compSeries.p,
     effectiveDecPrePosko,
     posko,
-    totalDays
+    totalDays,
+    hasHistYear
   ]);
 
   const periodSummaries = useMemo(() => {
@@ -442,7 +445,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
     try {
       await resetAllTransactionalData(settings, isAdmin);
       setModal({ type: 'closed' });
-      onToast('Semua data transaksi berhasil dikosongkan');
+      onToast('Semua data berhasil dikosongkan');
     } catch {
       onToast('Gagal mereset data');
     } finally {
@@ -550,6 +553,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
 
         if (d === 0) {
           const refEst =
+            hasHistYear &&
             activeSeason === 2025 &&
             activeDt.getMonth() === 11 &&
             activeDt.getDate() === 11
@@ -1144,10 +1148,10 @@ export const RekapView: React.FC<RekapViewProps> = ({
                 type="button"
                 className="btn s"
                 disabled={saving}
-                title="Kosongkan seluruh data transaksi posko ini"
+                title="Kosongkan seluruh total data inputan"
                 onClick={() => setModal({ type: 'resetSeason' })}
               >
-                <span className="mi">restart_alt</span>Reset Data
+                <span className="mi">restart_alt</span>Reset Semua Data
               </button>
             </>
           )}
@@ -1664,12 +1668,13 @@ export const RekapView: React.FC<RekapViewProps> = ({
           <div className="mb">
             {modal.type === 'resetSeason' && (
               <>
-                <h2>Reset Semua Data Transaksi?</h2>
+                <h2>Reset Semua Data?</h2>
                 <p className="text-sm text-[#5c6f8c] mb-4">
-                  Seluruh data harian penumpang, perjalanan KA, catatan gangguan
-                  yang tersimpan, serta basis penumpang 1–10 Desember akan
-                  dihapus/direset ke 0 agar siap untuk input data asli. Master
-                  data dan histori 2019–2025 tetap aman.
+                  Seluruh data harian penumpang, perjalanan KA, catatan
+                  gangguan, basis penumpang 1–10 Desember, serta data histori
+                  2019–2025 akan dikosongkan ke 0 agar siap untuk input data
+                  asli. Master stasiun, klasifikasi, dan akun pengguna tetap
+                  aman.
                 </p>
                 <div className="flex gap-2 justify-end">
                   <button

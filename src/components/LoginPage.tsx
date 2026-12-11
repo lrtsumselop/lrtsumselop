@@ -92,7 +92,7 @@ export const LoginPage: React.FC = () => {
       ? 'Aktivasi Akun Super Admin Pertama'
       : mode === 'invite'
       ? 'Aktivasi Akun Undangan dari Master Data'
-      : 'Sistem Monitoring Posko Angkutan Kereta Api';
+      : 'Sistem Monitoring Angkutan LRT Sumatera Selatan';
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-[#f2f6fc]">
@@ -111,7 +111,7 @@ export const LoginPage: React.FC = () => {
           </span>
           <div>
             <h1 className="m-0 text-xl font-extrabold leading-tight">
-              Posko Angkutan KA
+              Dashboard LRT Sumatera Selatan
             </h1>
             <p className="m-0 mt-0.5 text-xs opacity-85">{subtitle}</p>
           </div>

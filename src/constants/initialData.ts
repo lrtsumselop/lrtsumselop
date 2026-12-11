@@ -280,6 +280,8 @@ export function pairStats(
 export function catmullRomPath(pts: ([number, number] | null)[]): string {
   let d = '';
   let run: [number, number][] = [];
+  const clampY = (yVal: number, yA: number, yB: number) =>
+    Math.min(Math.max(yVal, Math.min(yA, yB)), Math.max(yA, yB));
   const flush = () => {
     if (run.length > 1) {
       d += `M${run[0][0]},${run[0][1]}`;
@@ -288,9 +290,11 @@ export function catmullRomPath(pts: ([number, number] | null)[]): string {
         const p1 = run[i];
         const p2 = run[i + 1];
         const p3 = run[i + 2] || p2;
-        d += `C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${
-          p2[0] - (p3[0] - p1[0]) / 6
-        },${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+        const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+        const cp1y = clampY(p1[1] + (p2[1] - p0[1]) / 6, p1[1], p2[1]);
+        const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+        const cp2y = clampY(p2[1] - (p3[1] - p1[1]) / 6, p1[1], p2[1]);
+        d += `C${cp1x},${cp1y} ${cp2x},${cp2y} ${p2[0]},${p2[1]}`;
       }
     }
     run = [];
@@ -309,9 +313,13 @@ export interface DailyAnalysisRow {
   pctCompYear: number | null;
 }
 
-export function getEffectiveDecPrePosko(year: number, settingsDecPrePosko = 0): number {
+export function getEffectiveDecPrePosko(
+  year: number,
+  settingsDecPrePosko = 0,
+  hasHistYear = true
+): number {
   if (year <= 2025) {
-    return DEC_PRE_POSKO_HISTORY[year] ?? 0;
+    return hasHistYear ? DEC_PRE_POSKO_HISTORY[year] ?? 0 : 0;
   }
   return Math.max(0, Math.round(settingsDecPrePosko || 0));
 }
@@ -322,7 +330,8 @@ export function buildDailyAnalysis(
   compSeries: (number | null)[],
   decPrePosko: number,
   dayDateFn?: (d: number) => Date,
-  totalDays?: number
+  totalDays?: number,
+  hasHistYear = true
 ): DailyAnalysisRow[] {
   let runPosko = 0;
   let runDec = decPrePosko;
@@ -351,7 +360,7 @@ export function buildDailyAnalysis(
 
     let pctPrevDay: number | null = null;
     if (pax != null) {
-      if (d === 0 && dt.getMonth() === 11 && dt.getDate() === 11) {
+      if (d === 0 && dt.getMonth() === 11 && dt.getDate() === 11 && hasHistYear) {
         const dec10 = DEC_10_REF_HISTORY[year];
         if (dec10 && dec10 > 0) {
           pctPrevDay = ((pax - dec10) / dec10) * 100;

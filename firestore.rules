@@ -266,13 +266,21 @@ service cloud.firestore {
            getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'adm')
         );
       allow update: if settingId == 'main' && isValidMainSettings(incoming()) &&
-        incoming().updatedAt == request.time && isAdmin() &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
-          'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
-          'period1Label', 'period2Label', 'period3Label',
-          'period1Days', 'period2Days', 'updatedAt'
-        ]);
+        incoming().updatedAt == request.time && (
+          (isAdmin() &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
+             'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+             'period1Label', 'period2Label', 'period3Label',
+             'period1Days', 'period2Days', 'updatedAt'
+           ])) ||
+          (isOperator() &&
+           incoming().decPrePosko == 0 &&
+           incoming().dummySeeded == true &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'decPrePosko', 'dummySeeded', 'updatedAt'
+           ]))
+        );
       allow delete: if false;
     }
 
@@ -305,7 +313,7 @@ service cloud.firestore {
       allow create: if isValidId(yearId) && isValidHistorySeason(yearId, incoming()) && isAdmin();
       allow update: if isValidId(yearId) && isValidHistorySeason(yearId, incoming()) && isAdmin() &&
         incoming().diff(existing()).affectedKeys().hasOnly(['p', 'k']);
-      allow delete: if isValidId(yearId) && isAdmin();
+      allow delete: if isValidId(yearId) && isOperator();
     }
   }
 }

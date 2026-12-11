@@ -70,7 +70,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [mainYear, setMainYear] = useState<number>(2026);
   const [compYear, setCompYear] = useState<number>(2025);
-  const [layers, setLayers] = useState({ pred: true, cap: true, bar: true });
+  const [layers, setLayers] = useState({
+    pred: true,
+    comp: true,
+    cap: true,
+    bar: true
+  });
   const [pdfBusy, setPdfBusy] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -136,8 +141,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const paStats = isNataru && hasR ? pairStats(R, P, 0, totalDays - 1) : null;
   const ocStats = isNataru && hasR ? pairStats(R, OP, 0, totalDays - 1) : null;
 
+  const hasHistYear = Boolean(history[String(mainYear)]?.p);
   const effectiveDecPrePosko = isNataru
-    ? getEffectiveDecPrePosko(mainYear, settings.decPrePosko ?? 0)
+    ? getEffectiveDecPrePosko(mainYear, settings.decPrePosko ?? 0, hasHistYear)
     : 0;
   const periodSummaries = useMemo(
     () =>
@@ -165,10 +171,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             OP,
             effectiveDecPrePosko,
             posko.dayDate,
-            totalDays
+            totalDays,
+            hasHistYear
           )
         : [],
-    [isNataru, mainYear, R, OP, effectiveDecPrePosko, posko, totalDays]
+    [isNataru, mainYear, R, OP, effectiveDecPrePosko, posko, totalDays, hasHistYear]
   );
   const lastDayAnalysis = isNataru && hasR ? dailyAnalysis[li] : undefined;
   const prevDayVal = hasR && li > 0 ? R[li - 1] : null;
@@ -233,21 +240,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const bw = (W - L - Rr) / totalDays;
     const X = (d: number) => L + (d + 0.5) * bw;
 
+    const isHistoricalMain = isNataru && mainYear <= 2025 && hasHistYear;
+    const visibleCompP: (number | null)[] =
+      isNataru && layers.comp
+        ? isHistoricalMain
+          ? O.p
+          : O.p.map((v, d) => (M.p[d] != null ? v : null))
+        : [];
+    const visiblePredP: (number | null)[] =
+      isNataru && layers.pred
+        ? isHistoricalMain
+          ? P
+          : P.map((v, d) => (M.p[d] != null ? v : null))
+        : [];
+
     const allVals = [
       ...M.p.filter((v): v is number => v != null),
-      ...(isNataru ? O.p.filter((v): v is number => v != null) : []),
-      ...(isNataru && layers.pred
-        ? P.filter((v): v is number => v != null)
-        : []),
+      ...visibleCompP.filter((v): v is number => v != null),
+      ...visiblePredP.filter((v): v is number => v != null),
       ...(layers.cap
         ? M.k
             .filter((k) => k > 0)
             .map((k) => k * settings.seatsPerTrain)
         : [])
     ];
-    const mx = (allVals.length ? Math.max(...allVals) : 4000) * 1.15;
-    const u = mx > 60000 ? 20000 : mx > 30000 ? 10000 : 5000;
-    const top = Math.max(5000, Math.ceil(mx / u) * u);
+    const rawMx = allVals.length ? Math.max(...allVals) : 0;
+    const mx = rawMx > 0 ? rawMx * 1.15 : 5000;
+    const u =
+      mx > 60000
+        ? 20000
+        : mx > 30000
+        ? 10000
+        : mx > 10000
+        ? 5000
+        : mx > 4000
+        ? 1000
+        : 500;
+    const top = Math.max(1000, Math.ceil(mx / u) * u);
     const y = (v: number) => T + H * (1 - v / top);
 
     const hasAnyTrips = M.k.some((k) => k > 0);
@@ -278,6 +307,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
 
     const hasTambahan = M.tb.some((v) => v > 0);
+    const hasChartData = hasR || hasAnyTrips;
 
     const legendItems = [
       {
@@ -314,7 +344,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               color: '#4fb3f6',
               label: `Volpen ${compYear}`,
               dash: '',
-              key: null
+              key: 'comp' as const
             }
           ]
         : []),
@@ -357,10 +387,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       y,
       kt,
       yk,
+      hasChartData,
       capPath: catmullRomPath(capPts),
       capSinglePts,
-      predPath: isNataru ? catmullRomPath(toPts(P)) : '',
-      compPath: isNataru ? catmullRomPath(toPts(O.p)) : '',
+      predPath: isNataru ? catmullRomPath(toPts(visiblePredP)) : '',
+      compPath: isNataru ? catmullRomPath(toPts(visibleCompP)) : '',
       mainPath: catmullRomPath(toPts(M.p)),
       pm,
       po,
@@ -372,6 +403,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     M,
     O,
     P,
+    hasR,
+    hasHistYear,
     isNataru,
     mainYear,
     compYear,
@@ -454,7 +487,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [M, R, posko.startDate, posko.endDate, settings.seatsPerTrain, incidents, dailyMap]);
 
-  const toggleLayer = (k: 'pred' | 'cap' | 'bar') => {
+  const toggleLayer = (k: 'pred' | 'comp' | 'cap' | 'bar') => {
     setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
   };
 
@@ -887,13 +920,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bar-group">
           <label>Tampilkan di grafik</label>
           {isNataru && (
-            <button
-              type="button"
-              className={`ch ${layers.pred ? 'on' : ''}`}
-              onClick={() => toggleLayer('pred')}
-            >
-              Prediksi
-            </button>
+            <>
+              <button
+                type="button"
+                className={`ch ${layers.pred ? 'on' : ''}`}
+                onClick={() => toggleLayer('pred')}
+              >
+                Prediksi
+              </button>
+              <button
+                type="button"
+                className={`ch ${layers.comp ? 'on' : ''}`}
+                onClick={() => toggleLayer('comp')}
+              >
+                Pembanding {compYear}
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -1411,7 +1453,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 />
               )}
 
-              {isNataru && chartData.compPath && (
+              {isNataru && layers.comp && chartData.compPath && (
                 <path
                   d={chartData.compPath}
                   fill="none"
@@ -1429,6 +1471,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   strokeWidth="3"
                   strokeLinecap="round"
                 />
+              )}
+
+              {!chartData.hasChartData && (
+                <g>
+                  <rect
+                    x={chartData.L + (chartData.W - chartData.L - chartData.Rr) / 2 - 175}
+                    y={chartData.T + chartData.H / 2 - 20}
+                    width="350"
+                    height="36"
+                    rx="10"
+                    fill="#ffffff"
+                    stroke="#cfe0f5"
+                    strokeWidth="1.2"
+                    opacity="0.94"
+                  />
+                  <text
+                    x={chartData.L + (chartData.W - chartData.L - chartData.Rr) / 2}
+                    y={chartData.T + chartData.H / 2 + 2}
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="700"
+                    fill="#5c6f8c"
+                  >
+                    Belum ada data realisasi untuk periode ini
+                  </text>
+                </g>
               )}
 
               {M.p.map((v, d) => {

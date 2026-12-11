@@ -1018,12 +1018,13 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
           }}
         >
           <div className="mb">
-            <h2>Reset Semua Data Transaksi?</h2>
+            <h2>Reset Semua Data?</h2>
             <p className="text-sm text-[#5c6f8c] mb-4">
               Semua data harian penumpang, perjalanan KA, seluruh catatan
-              gangguan, dan angka penumpang 1–10 Desember akan dikosongkan ke
-              0. Master stasiun, klasifikasi, user, dan data histori 2019–2025
-              tetap aman.
+              gangguan, angka penumpang 1–10 Desember, serta data histori
+              2019–2025 akan dikosongkan ke 0. Master stasiun, klasifikasi,
+              pengaturan posko, dan akun user tetap aman (histori dapat diisi
+              ulang kapan saja lewat tombol Isi Ulang Master &amp; Histori).
             </p>
             <div className="flex gap-2 justify-end">
               <button
@@ -1043,9 +1044,9 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   try {
                     await resetAllTransactionalData(settings, true);
                     setConfirmReset(false);
-                    onToast('Semua data transaksi berhasil direset');
+                    onToast('Semua data berhasil direset');
                   } catch {
-                    onToast('Gagal mereset data transaksi');
+                    onToast('Gagal mereset data');
                   } finally {
                     setBusy(false);
                   }

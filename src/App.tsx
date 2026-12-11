@@ -9,7 +9,6 @@ import {
   DEFAULT_CLASSIFICATIONS,
   DEFAULT_SETTINGS,
   DEFAULT_STATIONS,
-  INITIAL_HISTORY,
   resolvePoskoConfig,
   ROLE_LABELS
 } from './constants/initialData';
@@ -58,7 +57,7 @@ export default function App() {
   const [settings, setSettings] = useState<MainSettings>(DEFAULT_SETTINGS);
   const [dailyMap, setDailyMap] = useState<Record<string, DailyRecord>>({});
   const [incidents, setIncidents] = useState<Incident[]>([]);
-  const [history, setHistory] = useState<HistoryMap>(INITIAL_HISTORY);
+  const [history, setHistory] = useState<HistoryMap>({});
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
 
@@ -139,7 +138,7 @@ export default function App() {
     });
     const unsubIncidents = subscribeIncidents(setIncidents);
     const unsubHistory = subscribeHistory((h) => {
-      if (Object.keys(h).length > 0) setHistory(h);
+      setHistory(h);
     });
 
     let unsubUsers = () => {};
@@ -209,7 +208,7 @@ export default function App() {
           <span className="mi" style={{ fontSize: 28, color: '#1565d8' }}>
             train
           </span>
-          Memuat Sistem Posko Angkutan...
+          Memuat Dashboard LRT Sumatera Selatan...
         </div>
       </div>
     );
@@ -285,7 +284,7 @@ export default function App() {
         <div className="brand">
           <span className="mi">train</span>
           <div>
-            Posko Angkutan
+            Dashboard LRT Sumatera Selatan
             <small>{activePosko.shortName}</small>
           </div>
         </div>
@@ -300,7 +299,7 @@ export default function App() {
             <span className="mi">monitoring</span>Dashboard
           </button>
 
-          <h6>DATA TRANSAKSI</h6>
+          <h6>DATA</h6>
           <button
             type="button"
             className={activeView === 'rkp' ? 'on' : ''}

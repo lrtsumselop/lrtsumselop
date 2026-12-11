@@ -328,15 +328,18 @@ export async function seedInitialData(force = false): Promise<boolean> {
       }
     }
 
+    const settingsSnap = await getDoc(settingsRef);
     const batch = writeBatch(db);
 
-    batch.set(settingsRef, {
-      growthPct: DEFAULT_SETTINGS.growthPct,
-      seatsPerTrain: DEFAULT_SETTINGS.seatsPerTrain,
-      decPrePosko: DEFAULT_SETTINGS.decPrePosko ?? 0,
-      dummySeeded: false,
-      updatedAt: serverTimestamp()
-    });
+    if (!settingsSnap.exists()) {
+      batch.set(settingsRef, {
+        growthPct: DEFAULT_SETTINGS.growthPct,
+        seatsPerTrain: DEFAULT_SETTINGS.seatsPerTrain,
+        decPrePosko: DEFAULT_SETTINGS.decPrePosko ?? 0,
+        dummySeeded: false,
+        updatedAt: serverTimestamp()
+      });
+    }
 
     DEFAULT_STATIONS.forEach((st) => {
       batch.set(doc(db, 'stations', st.id), {
@@ -808,7 +811,9 @@ export async function resetAllTransactionalData(
 ): Promise<void> {
   const path = 'daily';
   try {
-    const deleteAllInCollection = async (colName: 'daily' | 'incidents') => {
+    const deleteAllInCollection = async (
+      colName: 'daily' | 'incidents' | 'history'
+    ) => {
       while (true) {
         const snap = await getDocs(query(collection(db, colName), limit(400)));
         if (snap.empty) break;
@@ -821,10 +826,19 @@ export async function resetAllTransactionalData(
 
     await deleteAllInCollection('daily');
     await deleteAllInCollection('incidents');
+    await deleteAllInCollection('history');
 
-    if (isAdminUser) {
+    const settingsRef = doc(db, 'settings', 'main');
+    const settingsSnap = await getDoc(settingsRef);
+    if (settingsSnap.exists()) {
+      await updateDoc(settingsRef, {
+        decPrePosko: 0,
+        dummySeeded: true,
+        updatedAt: serverTimestamp()
+      });
+    } else if (isAdminUser) {
       await setDoc(
-        doc(db, 'settings', 'main'),
+        settingsRef,
         buildSettingsPayload({
           ...currentSettings,
           decPrePosko: 0,
