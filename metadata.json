@@ -1,0 +1,6 @@
+{
+  "name": "Posko Angkutan Nataru",
+  "description": "Sistem monitoring internal angkutan kereta api periode Natal dan Tahun Baru dengan dashboard infografis, rekap data harian, input petugas, dan master data.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

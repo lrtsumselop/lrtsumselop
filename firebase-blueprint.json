@@ -1,0 +1,297 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna dan peran akses (Admin, Petugas, Pimpinan).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["adm", "pet", "pim"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Station": {
+      "title": "Station",
+      "description": "Master data stasiun yang dipantau pada Posko Nataru.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "order": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "order", "updatedAt"]
+    },
+    "Classification": {
+      "title": "Classification",
+      "description": "Master data klasifikasi gangguan perjalanan KA.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "order": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "order", "updatedAt"]
+    },
+    "MainSettings": {
+      "title": "MainSettings",
+      "description": "Pengaturan utama prediksi pertumbuhan, kapasitas kursi per KA, basis Desember, dan profil Posko aktif.",
+      "type": "object",
+      "properties": {
+        "growthPct": {
+          "type": "number"
+        },
+        "seatsPerTrain": {
+          "type": "number"
+        },
+        "decPrePosko": {
+          "type": "number"
+        },
+        "dummySeeded": {
+          "type": "boolean"
+        },
+        "poskoMode": {
+          "type": "string",
+          "enum": ["nataru", "lebaran", "custom"]
+        },
+        "poskoTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "customStartDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "customDays": {
+          "type": "number"
+        },
+        "period1Label": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "period2Label": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "period3Label": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "period1Days": {
+          "type": "number"
+        },
+        "period2Days": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["growthPct", "seatsPerTrain", "updatedAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Undangan/pra-registrasi peran pengguna berdasarkan email agar akun Firebase Auth dapat langsung aktif saat login.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["adm", "pet", "pim"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "DailyRecord": {
+      "title": "DailyRecord",
+      "description": "Data realisasi harian penumpang per stasiun dan perjalanan KA.",
+      "type": "object",
+      "properties": {
+        "passengers": {
+          "type": "object",
+          "description": "Peta jumlah penumpang dengan kunci stationId."
+        },
+        "trip": {
+          "type": "object",
+          "description": "Ringkasan perjalanan KA: sa, rg, tb, bt, dt, total."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["passengers", "trip", "updatedBy", "updatedAt"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Catatan gangguan perjalanan kereta api harian.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "classification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "trainNo": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "followUp": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "date",
+        "classification",
+        "time",
+        "location",
+        "trainNo",
+        "description",
+        "followUp",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HistorySeason": {
+      "title": "HistorySeason",
+      "description": "Data historis penumpang dan perjalanan KA periode 2019-2025 serta renop2026.",
+      "type": "object",
+      "properties": {
+        "p": {
+          "type": "array",
+          "description": "Array 32 angka penumpang harian (khusus 2019-2025)."
+        },
+        "k": {
+          "type": "array",
+          "description": "Array 32 angka jumlah perjalanan KA harian."
+        }
+      },
+      "required": ["k"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna dan peran RBAC."
+    },
+    "/user_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Daftar peran yang ditetapkan Admin berdasarkan email sebelum login pertama."
+    },
+    "/stations/{stationId}": {
+      "schema": { "$ref": "#/entities/Station" },
+      "description": "Daftar stasiun pemantauan."
+    },
+    "/classifications/{classificationId}": {
+      "schema": { "$ref": "#/entities/Classification" },
+      "description": "Daftar klasifikasi gangguan."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/MainSettings" },
+      "description": "Pengaturan utama (dokumen 'main')."
+    },
+    "/daily/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyRecord" },
+      "description": "Transaksi harian penumpang dan perjalanan KA."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Transaksi laporan gangguan perjalanan KA."
+    },
+    "/history/{yearId}": {
+      "schema": { "$ref": "#/entities/HistorySeason" },
+      "description": "Data historis 2019-2025 dan renop2026."
+    }
+  }
+}

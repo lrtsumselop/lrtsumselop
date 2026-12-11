@@ -1,0 +1,311 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(id) {
+      return id is string && id.size() == 10 && id.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'lrtsumselop@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasRole(allowedRoles) {
+      return isSignedIn() &&
+        exists(userDocPath(request.auth.uid)) &&
+        get(userDocPath(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || hasRole(['adm']);
+    }
+
+    function isOperator() {
+      return isAdmin() || hasRole(['pet']);
+    }
+
+    function isViewer() {
+      return isOperator() || hasRole(['pim']);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['adm', 'pet', 'pim'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStation(data) {
+      return data.keys().hasAll(['name', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'order', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassification(data) {
+      return data.keys().hasAll(['name', 'order', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'order', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMainSettings(data) {
+      return data.keys().hasAll(['growthPct', 'seatsPerTrain', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
+          'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+          'period1Label', 'period2Label', 'period3Label',
+          'period1Days', 'period2Days', 'updatedAt'
+        ]) &&
+        data.growthPct is number && data.growthPct >= -100 && data.growthPct <= 500 &&
+        data.seatsPerTrain is number && data.seatsPerTrain >= 1 && data.seatsPerTrain <= 5000 &&
+        (!('decPrePosko' in data) || (data.decPrePosko is number && data.decPrePosko >= 0 && data.decPrePosko <= 10000000)) &&
+        (!('dummySeeded' in data) || data.dummySeeded is bool) &&
+        (!('poskoMode' in data) || data.poskoMode in ['nataru', 'lebaran', 'custom']) &&
+        (!('poskoTitle' in data) || (data.poskoTitle is string && data.poskoTitle.size() <= 80)) &&
+        (!('customStartDate' in data) || (data.customStartDate is string && (data.customStartDate.size() == 0 || isValidDateKey(data.customStartDate)))) &&
+        (!('customDays' in data) || (data.customDays is number && data.customDays >= 7 && data.customDays <= 45)) &&
+        (!('period1Label' in data) || (data.period1Label is string && data.period1Label.size() <= 40)) &&
+        (!('period2Label' in data) || (data.period2Label is string && data.period2Label.size() <= 40)) &&
+        (!('period3Label' in data) || (data.period3Label is string && data.period3Label.size() <= 40)) &&
+        (!('period1Days' in data) || (data.period1Days is number && data.period1Days >= 1 && data.period1Days <= 30)) &&
+        (!('period2Days' in data) || (data.period2Days is number && data.period2Days >= 1 && data.period2Days <= 35)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['adm', 'pet', 'pim'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function callerInviteKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function inviteDocPath(inviteId) {
+      return /databases/$(database)/documents/user_invites/$(inviteId);
+    }
+
+    function isValidTripMap(trip) {
+      return trip is map &&
+        trip.keys().hasAll(['sa', 'rg', 'tb', 'bt', 'dt', 'total']) &&
+        trip.keys().hasOnly(['sa', 'rg', 'tb', 'bt', 'dt', 'total']) &&
+        trip.sa is number && trip.sa >= 0 && trip.sa <= 100000 &&
+        trip.rg is number && trip.rg >= 0 && trip.rg <= 100000 &&
+        trip.tb is number && trip.tb >= 0 && trip.tb <= 100000 &&
+        trip.bt is number && trip.bt >= 0 && trip.bt <= 100000 &&
+        trip.dt is number && trip.dt >= 0 && trip.dt <= 100000 &&
+        trip.total is number && trip.total >= 0 && trip.total <= 200000;
+    }
+
+    function isValidDailyRecord(data) {
+      return data.keys().hasAll(['passengers', 'trip', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['passengers', 'trip', 'updatedBy', 'updatedAt']) &&
+        data.passengers is map && data.passengers.size() <= 200 &&
+        isValidTripMap(data.trip) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll([
+          'date', 'classification', 'time', 'location', 'trainNo',
+          'description', 'followUp', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'date', 'classification', 'time', 'location', 'trainNo',
+          'description', 'followUp', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDateKey(data.date) &&
+        data.classification is string && data.classification.size() >= 1 && data.classification.size() <= 80 &&
+        data.time is string && data.time.size() <= 10 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 80 &&
+        data.trainNo is string && data.trainNo.size() <= 40 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        data.followUp is string && data.followUp.size() <= 1000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidHistorySeason(yearId, data) {
+      return (yearId == 'renop2026'
+          ? (data.keys().hasAll(['k']) && data.keys().hasOnly(['k']))
+          : (data.keys().hasAll(['p', 'k']) && data.keys().hasOnly(['p', 'k']) &&
+             data.p is list && data.p.size() == 32 && data.p[0] is number)
+        ) &&
+        data.k is list && data.k.size() == 32 && data.k[0] is number;
+    }
+
+    // --- Collection Rules ---
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(uid) &&
+           incoming().email.lower() == request.auth.token.email.lower() &&
+           exists(inviteDocPath(callerInviteKey())) &&
+           get(inviteDocPath(callerInviteKey())).data.email.lower() == request.auth.token.email.lower() &&
+           incoming().role == get(inviteDocPath(callerInviteKey())).data.role) ||
+          (isOwner(uid) &&
+           incoming().role == 'adm' &&
+           !exists(/databases/$(database)/documents/settings/main) &&
+           existsAfter(/databases/$(database)/documents/settings/main) &&
+           getAfter(/databases/$(database)/documents/users/$(uid)).data.role == 'adm')
+        );
+      allow update: if isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
+          (isOwner(uid) && incoming().role == existing().role && incoming().email == existing().email &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /user_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.token.email != null && inviteId == callerInviteKey())
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(inviteId) && isValidUserInvite(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(inviteId) && isValidUserInvite(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(inviteId) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.token.email != null && inviteId == callerInviteKey())
+      );
+    }
+
+    match /stations/{stationId} {
+      allow get: if isValidId(stationId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(stationId) && isValidStation(incoming()) &&
+        incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(stationId) && isValidStation(incoming()) &&
+        incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'order', 'updatedAt']);
+      allow delete: if isValidId(stationId) && isAdmin();
+    }
+
+    match /classifications/{classificationId} {
+      allow get: if isValidId(classificationId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(classificationId) && isValidClassification(incoming()) &&
+        incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(classificationId) && isValidClassification(incoming()) &&
+        incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'order', 'updatedAt']);
+      allow delete: if isValidId(classificationId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'main' && isViewer();
+      allow list: if false;
+      allow create: if settingId == 'main' && isValidMainSettings(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (!exists(/databases/$(database)/documents/settings/main) &&
+           isSignedIn() &&
+           existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+           getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'adm')
+        );
+      allow update: if settingId == 'main' && isValidMainSettings(incoming()) &&
+        incoming().updatedAt == request.time && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
+          'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+          'period1Label', 'period2Label', 'period3Label',
+          'period1Days', 'period2Days', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /daily/{dateKey} {
+      allow get: if isValidDateKey(dateKey) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidDateKey(dateKey) && isValidDailyRecord(incoming()) && isOperator();
+      allow update: if isValidDateKey(dateKey) && isValidDailyRecord(incoming()) && isOperator() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['passengers', 'trip', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidDateKey(dateKey) && isOperator();
+    }
+
+    match /incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(incidentId) && isValidIncident(incoming()) &&
+        incoming().createdAt == request.time && isOperator();
+      allow update: if isValidId(incidentId) && isValidIncident(incoming()) &&
+        incoming().createdAt == existing().createdAt && isOperator() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'classification', 'time', 'location', 'trainNo',
+          'description', 'followUp', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(incidentId) && isOperator();
+    }
+
+    match /history/{yearId} {
+      allow get: if isValidId(yearId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(yearId) && isValidHistorySeason(yearId, incoming()) && isAdmin();
+      allow update: if isValidId(yearId) && isValidHistorySeason(yearId, incoming()) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['p', 'k']);
+      allow delete: if isValidId(yearId) && isAdmin();
+    }
+  }
+}
