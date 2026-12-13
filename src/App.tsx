@@ -4,22 +4,28 @@ import { DashboardView } from './components/DashboardView';
 import { InputHarianView } from './components/InputHarianView';
 import { LoginPage } from './components/LoginPage';
 import { MasterDataView } from './components/MasterDataView';
+import { MultiPoskoConfigView } from './components/MultiPoskoConfigView';
 import { RekapView } from './components/RekapView';
 import {
   DEFAULT_CLASSIFICATIONS,
   DEFAULT_SETTINGS,
   DEFAULT_STATIONS,
   resolvePoskoConfig,
+  resolveStoredPoskoConfig,
+  settingsForPoskoConfig,
   ROLE_LABELS
 } from './constants/initialData';
 import { auth } from './firebase';
 import {
   ensureUserProfile,
-  importDummySeasonData,
   seedInitialData,
   subscribeClassifications,
   subscribeDailyRecords,
   subscribeHistory,
+  subscribePlans,
+  subscribeLegacyRenopPlans,
+  subscribePoskoConfigs,
+  subscribePoskoPlan,
   subscribeIncidents,
   subscribeSettings,
   subscribeStations,
@@ -34,6 +40,10 @@ import {
   HistoryMap,
   Incident,
   MainSettings,
+  PlanMap,
+  PoskoConfigMap,
+  PlannedDay,
+  OperatingPlan,
   Station,
   UserInvite,
   UserProfile
@@ -58,6 +68,14 @@ export default function App() {
   const [dailyMap, setDailyMap] = useState<Record<string, DailyRecord>>({});
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [history, setHistory] = useState<HistoryMap>({});
+  const [plans, setPlans] = useState<PlanMap>({});
+  const [legacyRenopPlans, setLegacyRenopPlans] = useState<PlanMap>({});
+  const [poskoConfigs, setPoskoConfigs] = useState<PoskoConfigMap>({});
+  const [poskoConfigsLoaded, setPoskoConfigsLoaded] = useState(false);
+  const [selectedPoskoId, setSelectedPoskoId] = useState(() => {
+    try { return window.localStorage.getItem('activePoskoId') || ''; } catch { return ''; }
+  });
+  const [selectedPlanState, setSelectedPlanState] = useState<{ poskoId: string; days: PlannedDay[] }>({ poskoId: '', days: [] });
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
 
@@ -65,7 +83,6 @@ export default function App() {
   const [dailyLoaded, setDailyLoaded] = useState(false);
 
   const seededCheckRef = useRef<string | null>(null);
-  const dummyCheckRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -103,16 +120,19 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Auto-seed initial master & history data once when Admin signs in
+  // Ensure master lookup values exist; operational/history data stays in Firestore.
   useEffect(() => {
     if (!authReady || !firebaseUser || !profile) return;
     if (profile.role === 'adm' && seededCheckRef.current !== firebaseUser.uid) {
       seededCheckRef.current = firebaseUser.uid;
-      seedInitialData(false).catch(() => {
-        // Ignore silent seed skip if already initialized
-      });
+      seedInitialData(false)
+        .then(() => showToast('Master sistem dimuat dari Firestore'))
+        .catch((err) => {
+          seededCheckRef.current = null;
+          showToast(err instanceof Error ? err.message : 'Gagal memuat master sistem');
+        });
     }
-  }, [authReady, firebaseUser, profile]);
+  }, [authReady, firebaseUser, profile, showToast]);
 
   // Subscribe to operational Firestore collections once authenticated & profiled
   useEffect(() => {
@@ -120,7 +140,6 @@ export default function App() {
 
     setSettingsLoaded(false);
     setDailyLoaded(false);
-    dummyCheckRef.current = null;
 
     const unsubStations = subscribeStations((list) => {
       if (list.length > 0) setStations(list);
@@ -140,6 +159,12 @@ export default function App() {
     const unsubHistory = subscribeHistory((h) => {
       setHistory(h);
     });
+    const unsubPlans = subscribePlans(setPlans);
+    const unsubLegacyRenopPlans = subscribeLegacyRenopPlans(setLegacyRenopPlans);
+    const unsubPoskoConfigs = subscribePoskoConfigs((configs) => {
+      setPoskoConfigs(configs);
+      setPoskoConfigsLoaded(true);
+    });
 
     let unsubUsers = () => {};
     let unsubInvites = () => {};
@@ -158,38 +183,78 @@ export default function App() {
       unsubDaily();
       unsubIncidents();
       unsubHistory();
+      unsubPlans();
+      unsubLegacyRenopPlans();
+      unsubPoskoConfigs();
       unsubUsers();
       unsubInvites();
     };
   }, [authReady, firebaseUser, profile]);
 
-  // Auto-import dummy data once for Admin if Firestore has never been dummy-seeded & daily is empty
   useEffect(() => {
-    if (!authReady || !firebaseUser || !profile) return;
-    if (profile.role !== 'adm' || !settingsLoaded || !dailyLoaded) return;
-    if (dummyCheckRef.current === firebaseUser.uid) return;
-    dummyCheckRef.current = firebaseUser.uid;
-
-    if (!settings.dummySeeded && Object.keys(dailyMap).length === 0) {
-      importDummySeasonData(2026, stations, settings, true)
-        .then(() => {
-          showToast('Data dummy Posko 2026/2027 siap digunakan');
-        })
-        .catch(() => {
-          // Ignore silent failure
-        });
+    if (!poskoConfigsLoaded) return;
+    if (selectedPoskoId === '__legacy__') return;
+    if (selectedPoskoId && poskoConfigs[selectedPoskoId]) return;
+    const preferredType = settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru';
+    const preferred = poskoConfigs[`${preferredType}_2026`];
+    if (preferred) {
+      setSelectedPoskoId(preferred.id);
+      return;
     }
-  }, [
-    authReady,
-    firebaseUser,
-    profile,
-    settingsLoaded,
-    dailyLoaded,
-    settings,
-    dailyMap,
-    stations,
-    showToast
-  ]);
+    const first = Object.values(poskoConfigs).sort((a, b) => b.year - a.year)[0];
+    if (first) setSelectedPoskoId(first.id);
+    else if (selectedPoskoId) setSelectedPoskoId('__legacy__');
+  }, [poskoConfigs, poskoConfigsLoaded, selectedPoskoId, settings.poskoMode]);
+
+  useEffect(() => {
+    if (!selectedPoskoId) return;
+    try { window.localStorage.setItem('activePoskoId', selectedPoskoId); } catch { /* storage may be disabled */ }
+  }, [selectedPoskoId]);
+
+  const activePoskoConfig = poskoConfigs[selectedPoskoId];
+  useEffect(() => {
+    if (!activePoskoConfig) {
+      setSelectedPlanState({ poskoId: '', days: [] });
+      return;
+    }
+    setSelectedPlanState({ poskoId: activePoskoConfig.id, days: [] });
+    return subscribePoskoPlan(
+      activePoskoConfig.id,
+      activePoskoConfig.startDate,
+      activePoskoConfig.endDate,
+      (days) => setSelectedPlanState({ poskoId: activePoskoConfig.id, days })
+    );
+  }, [activePoskoConfig]);
+
+  const viewSettings = activePoskoConfig
+    ? settingsForPoskoConfig(activePoskoConfig, settings)
+    : settings;
+  const activePosko = activePoskoConfig
+    ? resolveStoredPoskoConfig(activePoskoConfig)
+    : resolvePoskoConfig(settings, 2026);
+  const viewPlans = { ...plans };
+  if (activePoskoConfig) {
+    delete viewPlans[activePoskoConfig.id];
+    const selectedPlanDays = selectedPlanState.poskoId === activePoskoConfig.id ? selectedPlanState.days : [];
+    const isComplete = selectedPlanDays.length === activePoskoConfig.durationDays &&
+      selectedPlanDays.every((day, index) => {
+        const start = new Date(`${activePoskoConfig.startDate}T00:00:00`);
+        start.setDate(start.getDate() + index);
+        const expected = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        return day.date === expected;
+      });
+    if (isComplete) {
+      const activePlan: OperatingPlan = {
+        k: selectedPlanDays.map((day) => day.regular + day.additional),
+        rg: selectedPlanDays.map((day) => day.regular),
+        tb: selectedPlanDays.map((day) => day.additional),
+        capacity: selectedPlanDays.map((day) => day.capacity),
+        ...(plans[activePoskoConfig.id]?.pred ? { pred: plans[activePoskoConfig.id].pred } : {}),
+        days: selectedPlanDays
+      };
+      viewPlans[activePoskoConfig.id] = activePlan;
+    }
+  }
 
   // Keep activeView valid for user's role
   useEffect(() => {
@@ -252,7 +317,6 @@ export default function App() {
   const role = profile.role;
   const canInput = role === 'adm' || role === 'pet';
   const isAdmin = role === 'adm';
-  const activePosko = resolvePoskoConfig(settings, 2026);
   const pageTitles: Record<ActiveView, [string, string]> = {
     dash: [
       'Dashboard Infografis',
@@ -266,9 +330,13 @@ export default function App() {
       'Input Data Harian',
       `Pencatatan harian penumpang, perjalanan KA, dan gangguan · ${activePosko.shortName}`
     ],
+    cfg: [
+      'Konfigurasi Posko',
+      'Atur periode posko, pembagian fase, Renop, dan kapasitas per tahun'
+    ],
     mst: [
       'Master Data',
-      'Pengaturan profil posko, prediksi, stasiun, klasifikasi, dan akun pengguna'
+      'Pengaturan prediksi, stasiun, klasifikasi, dan akun pengguna'
     ]
   };
   const [pageTitle, pageCrumb] = pageTitles[activeView];
@@ -320,6 +388,15 @@ export default function App() {
 
           {isAdmin && (
             <>
+              <h6>OPERASIONAL</h6>
+              <button
+                type="button"
+                className={activeView === 'cfg' ? 'on' : ''}
+                onClick={() => handleNav('cfg')}
+              >
+                <span className="mi">event_note</span>Konfigurasi Posko
+              </button>
+
               <h6>MASTER</h6>
               <button
                 type="button"
@@ -382,9 +459,14 @@ export default function App() {
           {activeView === 'dash' && (
             <DashboardView
               history={history}
+              plans={viewPlans}
+              poskoConfigs={poskoConfigs}
+              selectedPoskoId={selectedPoskoId}
+              onSelectPosko={setSelectedPoskoId}
+              poskoConfig={activePoskoConfig}
               dailyMap={dailyMap}
               incidents={incidents}
-              settings={settings}
+              settings={viewSettings}
               onToast={showToast}
             />
           )}
@@ -397,7 +479,10 @@ export default function App() {
               dailyMap={dailyMap}
               incidents={incidents}
               history={history}
-              settings={settings}
+              settings={viewSettings}
+              poskoConfig={activePoskoConfig}
+              poskoConfigs={poskoConfigs}
+              onSelectPosko={setSelectedPoskoId}
               onToast={showToast}
             />
           )}
@@ -408,7 +493,8 @@ export default function App() {
               classifications={classifications}
               dailyMap={dailyMap}
               incidents={incidents}
-              settings={settings}
+              settings={viewSettings}
+              poskoConfig={activePoskoConfig}
               onToast={showToast}
             />
           )}
@@ -418,11 +504,19 @@ export default function App() {
               stations={stations}
               classifications={classifications}
               settings={settings}
-              dailyMap={dailyMap}
-              incidents={incidents}
               users={users}
               invites={invites}
               currentUid={profile.uid}
+              onToast={showToast}
+            />
+          )}
+
+          {activeView === 'cfg' && isAdmin && (
+            <MultiPoskoConfigView
+              configs={poskoConfigs}
+              legacyPlans={{ ...legacyRenopPlans, ...plans }}
+              settings={settings}
+              onSelectPosko={setSelectedPoskoId}
               onToast={showToast}
             />
           )}

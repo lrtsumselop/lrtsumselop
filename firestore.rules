@@ -92,8 +92,10 @@ service cloud.firestore {
         data.keys().hasOnly([
           'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
           'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+          'periodStartDates',
+          'periodRangeStartDates',
           'period1Label', 'period2Label', 'period3Label',
-          'period1Days', 'period2Days', 'updatedAt'
+          'period1Days', 'period2Days', 'normalDays', 'dayOfWeekAlign', 'updatedAt'
         ]) &&
         data.growthPct is number && data.growthPct >= -100 && data.growthPct <= 500 &&
         data.seatsPerTrain is number && data.seatsPerTrain >= 1 && data.seatsPerTrain <= 5000 &&
@@ -102,12 +104,16 @@ service cloud.firestore {
         (!('poskoMode' in data) || data.poskoMode in ['nataru', 'lebaran', 'custom']) &&
         (!('poskoTitle' in data) || (data.poskoTitle is string && data.poskoTitle.size() <= 80)) &&
         (!('customStartDate' in data) || (data.customStartDate is string && (data.customStartDate.size() == 0 || isValidDateKey(data.customStartDate)))) &&
+        (!('periodStartDates' in data) || (data.periodStartDates is map && data.periodStartDates.size() <= 50)) &&
+        (!('periodRangeStartDates' in data) || (data.periodRangeStartDates is map && data.periodRangeStartDates.size() <= 50)) &&
         (!('customDays' in data) || (data.customDays is number && data.customDays >= 7 && data.customDays <= 45)) &&
         (!('period1Label' in data) || (data.period1Label is string && data.period1Label.size() <= 40)) &&
         (!('period2Label' in data) || (data.period2Label is string && data.period2Label.size() <= 40)) &&
         (!('period3Label' in data) || (data.period3Label is string && data.period3Label.size() <= 40)) &&
         (!('period1Days' in data) || (data.period1Days is number && data.period1Days >= 1 && data.period1Days <= 30)) &&
         (!('period2Days' in data) || (data.period2Days is number && data.period2Days >= 1 && data.period2Days <= 35)) &&
+        (!('normalDays' in data) || (data.normalDays is number && data.normalDays >= 0 && data.normalDays <= 30)) &&
+        (!('dayOfWeekAlign' in data) || data.dayOfWeekAlign is bool) &&
         data.updatedAt is timestamp;
     }
 
@@ -159,7 +165,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'date', 'classification', 'time', 'location', 'trainNo',
-          'description', 'followUp', 'updatedBy', 'createdAt', 'updatedAt'
+          'description', 'followUp', 'delayMinutes', 'updatedBy', 'createdAt', 'updatedAt'
         ]) &&
         isValidDateKey(data.date) &&
         data.classification is string && data.classification.size() >= 1 && data.classification.size() <= 80 &&
@@ -168,6 +174,7 @@ service cloud.firestore {
         data.trainNo is string && data.trainNo.size() <= 40 &&
         data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
         data.followUp is string && data.followUp.size() <= 1000 &&
+        (!('delayMinutes' in data) || (data.delayMinutes is number && data.delayMinutes >= 0 && data.delayMinutes <= 10000)) &&
         data.updatedBy is string && data.updatedBy == request.auth.uid &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
@@ -175,12 +182,93 @@ service cloud.firestore {
     }
 
     function isValidHistorySeason(yearId, data) {
-      return (yearId == 'renop2026'
-          ? (data.keys().hasAll(['k']) && data.keys().hasOnly(['k']))
-          : (data.keys().hasAll(['p', 'k']) && data.keys().hasOnly(['p', 'k']) &&
-             data.p is list && data.p.size() == 32 && data.p[0] is number)
-        ) &&
-        data.k is list && data.k.size() == 32 && data.k[0] is number;
+      return (yearId.matches('^[0-9]{4}$') || yearId.matches('^lebaran_[0-9]{4}$')) &&
+        data.keys().hasAll(['p', 'k', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['p', 'k', 'pred', 'seatsPerTrain', 'rg', 'tb', 'capacity', 'updatedBy', 'updatedAt']) &&
+        data.p is list && data.p.size() >= 7 && data.p.size() <= 45 && data.p[0] is number &&
+        data.k is list && data.k.size() >= 7 && data.k.size() <= 45 && data.k[0] is number &&
+        (!('rg' in data) || (data.rg is list && data.rg.size() == data.k.size() && data.rg[0] is number)) &&
+        (!('tb' in data) || (data.tb is list && data.tb.size() == data.k.size() && data.tb[0] is number)) &&
+        (!('capacity' in data) || (data.capacity is list && data.capacity.size() == data.k.size() && data.capacity[0] is number)) &&
+        (!('pred' in data) || (data.pred is list && data.pred.size() >= 7 && data.pred.size() <= 45)) &&
+        (!('seatsPerTrain' in data) || (data.seatsPerTrain is number && data.seatsPerTrain >= 1 && data.seatsPerTrain <= 5000)) &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPlan(planId, data) {
+      return planId.matches('^(nataru_[0-9]{4}|lebaran_[0-9]{4}|regular_[0-9]{4}_[a-zA-Z0-9_\\-]{3,40})$') &&
+        data.keys().hasAll(['k', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['k', 'rg', 'tb', 'capacity', 'pred', 'updatedBy', 'updatedAt']) &&
+        data.k is list && data.k.size() >= 7 && data.k.size() <= 45 && data.k[0] is number &&
+        (!('rg' in data) || (data.rg is list && data.rg.size() == data.k.size() && data.rg[0] is number)) &&
+        (!('tb' in data) || (data.tb is list && data.tb.size() == data.k.size() && data.tb[0] is number)) &&
+        (!('capacity' in data) || (data.capacity is list && data.capacity.size() == data.k.size() && data.capacity[0] is number)) &&
+        (!('pred' in data) || (data.pred is list && data.pred.size() >= 7 && data.pred.size() <= 45 && data.pred[0] is number)) &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPoskoConfig(poskoId, data) {
+      return data.keys().hasAll([
+          'type', 'year', 'title', 'startDate', 'endDate', 'durationDays',
+          'phase1Label', 'phase1Days', 'phase2Label', 'phase2Days',
+          'phase3Label', 'phase3Days', 'schemaVersion', 'createdAt', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'type', 'year', 'title', 'startDate', 'endDate', 'durationDays', 'anchorDate',
+          'phase1Label', 'phase1Days', 'phase2Label', 'phase2Days',
+          'phase3Label', 'phase3Days', 'schemaVersion', 'createdAt', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.type in ['nataru', 'lebaran', 'regular'] &&
+        data.year is int && data.year >= 2000 && data.year <= 2100 &&
+        ((data.type == 'nataru' && poskoId.matches('^nataru_[0-9]{4}$') && int(poskoId.split('_')[1]) == data.year) ||
+         (data.type == 'lebaran' && poskoId.matches('^lebaran_[0-9]{4}$') && int(poskoId.split('_')[1]) == data.year) ||
+         (data.type == 'regular' && poskoId.matches('^regular_[0-9]{4}_[a-zA-Z0-9_\\-]{3,40}$') && int(poskoId.split('_')[1]) == data.year)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        isValidDateKey(data.startDate) && isValidDateKey(data.endDate) &&
+        data.startDate < data.endDate &&
+        int(data.startDate.split('-')[0]) == data.year &&
+        data.durationDays is int && data.durationDays >= 7 && data.durationDays <= 45 &&
+        data.phase1Label is string && data.phase1Label.size() >= 1 && data.phase1Label.size() <= 60 &&
+        data.phase1Days is int && data.phase1Days >= 1 && data.phase1Days <= 45 &&
+        data.phase2Label is string && data.phase2Label.size() >= 1 && data.phase2Label.size() <= 60 &&
+        data.phase2Days is int && data.phase2Days >= 1 && data.phase2Days <= 45 &&
+        data.phase3Label is string && data.phase3Label.size() >= 1 && data.phase3Label.size() <= 60 &&
+        data.phase3Days is int && data.phase3Days >= 0 && data.phase3Days <= 45 &&
+        data.phase1Days + data.phase2Days + data.phase3Days == data.durationDays &&
+        data.schemaVersion == 1 &&
+        (data.type != 'lebaran' || ('anchorDate' in data && isValidDateKey(data.anchorDate) && data.startDate <= data.anchorDate && data.anchorDate <= data.endDate)) &&
+        (!('anchorDate' in data) || isValidDateKey(data.anchorDate)) &&
+        data.createdAt is timestamp && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPoskoPlanHeader(poskoId, data) {
+      let configPath = /databases/$(database)/documents/posko_configs/$(poskoId);
+      return data.keys().hasAll(['poskoId', 'schemaVersion', 'rowCount', 'createdAt', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['poskoId', 'schemaVersion', 'rowCount', 'createdAt', 'updatedBy', 'updatedAt']) &&
+        data.poskoId == poskoId && data.schemaVersion == 1 &&
+        data.rowCount is int && data.rowCount >= 7 && data.rowCount <= 45 &&
+        existsAfter(configPath) &&
+        getAfter(configPath).data.durationDays == data.rowCount &&
+        data.createdAt is timestamp && data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPoskoPlanDay(poskoId, dateKey, data) {
+      let configPath = /databases/$(database)/documents/posko_configs/$(poskoId);
+      let headerPath = /databases/$(database)/documents/posko_plans/$(poskoId);
+      return data.keys().hasAll(['date', 'regular', 'additional', 'capacity', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'regular', 'additional', 'capacity', 'updatedBy', 'updatedAt']) &&
+        isValidDateKey(dateKey) && data.date == dateKey &&
+        existsAfter(configPath) && existsAfter(headerPath) &&
+        dateKey >= getAfter(configPath).data.startDate && dateKey <= getAfter(configPath).data.endDate &&
+        getAfter(headerPath).data.poskoId == poskoId &&
+        data.regular is int && data.regular >= 0 && data.regular <= 100000 &&
+        data.additional is int && data.additional >= 0 && data.additional <= 100000 &&
+        data.capacity is int && data.capacity >= 0 && data.capacity <= 10000000 &&
+        data.updatedBy == request.auth.uid && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
     // --- Collection Rules ---
@@ -271,8 +359,10 @@ service cloud.firestore {
            incoming().diff(existing()).affectedKeys().hasOnly([
              'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
              'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+             'periodStartDates',
+             'periodRangeStartDates',
              'period1Label', 'period2Label', 'period3Label',
-             'period1Days', 'period2Days', 'updatedAt'
+             'period1Days', 'period2Days', 'normalDays', 'dayOfWeekAlign', 'updatedAt'
            ])) ||
           (isOperator() &&
            incoming().decPrePosko == 0 &&
@@ -302,7 +392,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt && isOperator() &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'date', 'classification', 'time', 'location', 'trainNo',
-          'description', 'followUp', 'updatedBy', 'updatedAt'
+          'description', 'followUp', 'delayMinutes', 'updatedBy', 'updatedAt'
         ]);
       allow delete: if isValidId(incidentId) && isOperator();
     }
@@ -312,8 +402,57 @@ service cloud.firestore {
       allow list: if isViewer();
       allow create: if isValidId(yearId) && isValidHistorySeason(yearId, incoming()) && isAdmin();
       allow update: if isValidId(yearId) && isValidHistorySeason(yearId, incoming()) && isAdmin() &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['p', 'k']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['p', 'k', 'pred', 'seatsPerTrain', 'rg', 'tb', 'capacity', 'updatedBy', 'updatedAt']);
       allow delete: if isValidId(yearId) && isOperator();
+    }
+
+    // Operating plans (Renop and planned seating capacity) are separate from historical actuals.
+    match /plans/{planId} {
+      allow get: if planId.matches('^((nataru|lebaran)_[0-9]{4}|regular_[0-9]{4}_[a-zA-Z0-9_\\-]{3,40})$') && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidPlan(planId, incoming()) && isAdmin();
+      allow update: if isValidPlan(planId, incoming()) && isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['k', 'rg', 'tb', 'capacity', 'pred', 'updatedBy', 'updatedAt']);
+      allow delete: if planId.matches('^((nataru|lebaran)_[0-9]{4}|regular_[0-9]{4}_[a-zA-Z0-9_\\-]{3,40})$') && isAdmin();
+    }
+
+    match /posko_configs/{poskoId} {
+      allow get: if isValidId(poskoId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidPoskoConfig(poskoId, incoming()) && isAdmin();
+      allow update: if isValidPoskoConfig(poskoId, incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'year', 'title', 'startDate', 'endDate', 'durationDays', 'anchorDate',
+          'phase1Label', 'phase1Days', 'phase2Label', 'phase2Days',
+          'phase3Label', 'phase3Days', 'schemaVersion', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(poskoId) && isAdmin();
+    }
+
+    match /posko_plans/{poskoId} {
+      allow get: if isValidId(poskoId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidPoskoPlanHeader(poskoId, incoming()) && isAdmin();
+      allow update: if isValidPoskoPlanHeader(poskoId, incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'poskoId', 'schemaVersion', 'rowCount', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(poskoId) && isAdmin();
+
+      match /days/{dateKey} {
+        allow get: if isValidId(poskoId) && isValidDateKey(dateKey) && isViewer();
+        // A collection list cannot prove a regex constraint on every document ID.
+        // Keep reads viewer-only; validate the date ID on direct reads and all writes.
+        allow list: if isValidId(poskoId) && isViewer();
+        allow create: if isValidPoskoPlanDay(poskoId, dateKey, incoming()) && isAdmin();
+        allow update: if isValidPoskoPlanDay(poskoId, dateKey, incoming()) && isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'regular', 'additional', 'capacity', 'updatedBy', 'updatedAt'
+          ]);
+        allow delete: if isValidId(poskoId) && isValidDateKey(dateKey) && isAdmin();
+      }
     }
   }
 }

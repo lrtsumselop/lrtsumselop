@@ -6,6 +6,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -16,14 +17,15 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  writeBatch
+  writeBatch,
+  where
 } from 'firebase/firestore';
-import { buildDummySeasonPayload } from '../constants/dummyData';
 import {
   DEFAULT_CLASSIFICATIONS,
   DEFAULT_SETTINGS,
   DEFAULT_STATIONS,
-  INITIAL_HISTORY
+  dateKey,
+  resolveStoredPoskoConfig
 } from '../constants/initialData';
 import {
   auth,
@@ -40,6 +42,11 @@ import {
   Incident,
   MainSettings,
   PoskoMode,
+  PlanMap,
+  OperatingPlan,
+  PlannedDay,
+  PoskoConfig,
+  PoskoConfigMap,
   Station,
   TripData,
   UserInvite,
@@ -324,7 +331,28 @@ export async function seedInitialData(force = false): Promise<boolean> {
     if (!force) {
       const existingStation = await getDoc(firstStationRef);
       if (existingStation.exists()) {
-        return false;
+        // One-time, idempotent migration of the original placeholder labels.
+        // Custom station names are kept, and station document IDs never change.
+        const stationSnapshots = await Promise.all(
+          DEFAULT_STATIONS.map((station) => getDoc(doc(db, 'stations', station.id)))
+        );
+        const migrationBatch = writeBatch(db);
+        let migratedCount = 0;
+        stationSnapshots.forEach((snapshot, index) => {
+          if (!snapshot.exists()) return;
+          const standardStation = DEFAULT_STATIONS[index];
+          const currentName = String(snapshot.data().name || '').trim();
+          if (currentName === `Stasiun ${standardStation.order}`) {
+            migrationBatch.update(snapshot.ref, {
+              name: standardStation.name,
+              order: standardStation.order,
+              updatedAt: serverTimestamp()
+            });
+            migratedCount++;
+          }
+        });
+        if (migratedCount > 0) await migrationBatch.commit();
+        return migratedCount > 0;
       }
     }
 
@@ -357,18 +385,98 @@ export async function seedInitialData(force = false): Promise<boolean> {
       });
     });
 
-    Object.entries(INITIAL_HISTORY).forEach(([yearId, val]) => {
-      if (yearId === 'renop2026') {
-        batch.set(doc(db, 'history', yearId), { k: val.k });
-      } else {
-        batch.set(doc(db, 'history', yearId), { p: val.p, k: val.k });
-      }
-    });
-
     await batch.commit();
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'settings/main');
+  }
+}
+
+/** Save the approved per-day operating plan independently from daily actuals. */
+export async function saveRenopPlan(
+  mode: 'nataru' | 'lebaran',
+  year: number,
+  regular: number[],
+  additional: number[],
+  capacity: number[]
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Pengguna belum login.');
+  if (![regular, additional, capacity].every((values) =>
+    values.length >= 7 && values.length <= 45 && values.every((value) => Number.isFinite(value) && value >= 0)
+  )) throw new Error('Periksa kembali angka Renop dan kapasitas.');
+  if (regular.length !== additional.length || regular.length !== capacity.length) {
+    throw new Error('Jumlah hari pada semua kolom harus sama.');
+  }
+  const key = `${mode}_${year}`;
+  const k = regular.map((value, index) => value + additional[index]);
+  try {
+    await setDoc(doc(db, 'plans', key), {
+      k, rg: regular, tb: additional, capacity, updatedBy: uid,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'permission-denied') {
+      throw new Error('Firestore menolak penyimpanan rencana. Publikasikan firestore.rules terbaru dan pastikan UID ini memiliki role Admin.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, `plans/${key}`);
+  }
+}
+
+/** Copy legacy Renop documents into plans without deleting or overwriting history. */
+export async function migrateLegacyRenopPlans(): Promise<number> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Pengguna belum login.');
+  try {
+    const historySnapshot = await getDocs(collection(db, 'history'));
+    const legacyDocs = historySnapshot.docs.filter((item) =>
+      /^renop\d{4}$/.test(item.id) || /^lebaran_renop\d{4}$/.test(item.id)
+    );
+    if (!legacyDocs.length) return 0;
+
+    let batch = writeBatch(db);
+    let pending = 0;
+    let migrated = 0;
+    for (const legacyDoc of legacyDocs) {
+      const legacy = legacyDoc.data() as Record<string, unknown>;
+      const isNataru = legacyDoc.id.startsWith('renop');
+      const year = Number(legacyDoc.id.match(/(\d{4})$/)?.[1]);
+      const planId = `${isNataru ? 'nataru' : 'lebaran'}_${year}`;
+      const planRef = doc(db, 'plans', planId);
+      const existingSnap = await getDoc(planRef);
+      const existing = existingSnap.exists() ? existingSnap.data() : {};
+      const copyArray = (field: 'k' | 'rg' | 'tb' | 'capacity' | 'pred') => {
+        if (Array.isArray(existing[field])) return existing[field];
+        if (Array.isArray(legacy[field])) return legacy[field];
+        return undefined;
+      };
+      const k = copyArray('k');
+      if (!Array.isArray(k)) continue;
+      const payload: Record<string, unknown> = {
+        k,
+        updatedBy: uid,
+        updatedAt: serverTimestamp()
+      };
+      (['rg', 'tb', 'capacity', 'pred'] as const).forEach((field) => {
+        const values = copyArray(field);
+        if (Array.isArray(values)) payload[field] = values;
+      });
+      batch.set(planRef, payload, { merge: true });
+      migrated += 1;
+      pending += 1;
+      if (pending === 200) {
+        await batch.commit();
+        batch = writeBatch(db);
+        pending = 0;
+      }
+    }
+    if (pending) await batch.commit();
+    return migrated;
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'permission-denied') {
+      throw new Error('Migrasi Renop ditolak Firestore. Publikasikan firestore.rules terbaru dan pastikan akun memiliki role Admin.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, 'plans');
   }
 }
 
@@ -432,6 +540,12 @@ export function subscribeSettings(
         poskoMode: (data.poskoMode as PoskoMode) || 'nataru',
         poskoTitle: String(data.poskoTitle || ''),
         customStartDate: String(data.customStartDate || ''),
+        periodStartDates: data.periodStartDates && typeof data.periodStartDates === 'object'
+          ? Object.fromEntries(Object.entries(data.periodStartDates as Record<string, unknown>).filter(([, value]) => typeof value === 'string')) as Record<string, string>
+          : {},
+        periodRangeStartDates: data.periodRangeStartDates && typeof data.periodRangeStartDates === 'object'
+          ? Object.fromEntries(Object.entries(data.periodRangeStartDates as Record<string, unknown>).filter(([, value]) => typeof value === 'string')) as Record<string, string>
+          : {},
         customDays: Number(data.customDays || DEFAULT_SETTINGS.customDays || 22),
         period1Label: String(data.period1Label || ''),
         period2Label: String(data.period2Label || ''),
@@ -507,7 +621,7 @@ export function subscribeIncidents(
 export function subscribeHistory(
   onData: (history: HistoryMap) => void
 ): () => void {
-  const q = query(collection(db, 'history'), limit(30));
+  const q = query(collection(db, 'history'), limit(100));
   return onSnapshot(
     q,
     (snap) => {
@@ -517,15 +631,297 @@ export function subscribeHistory(
       }
       const map: HistoryMap = {};
       snap.docs.forEach((d) => {
+        if (/^renop\d{4}$/.test(d.id) || /^lebaran_renop\d{4}$/.test(d.id)) return;
         const data = d.data() as HistorySeason;
         map[d.id] = {
-          ...(Array.isArray(data.p) ? { p: data.p.map(Number) } : {}),
-          k: Array.isArray(data.k) ? data.k.map(Number) : []
+          ...(Array.isArray(data.p) ? { p: data.p.map((value) => value == null ? null : Number(value)) } : {}),
+          k: Array.isArray(data.k) ? data.k.map(Number) : [],
+        ...(Array.isArray(data.pred) ? { pred: data.pred.map((value) => value == null ? null : Number(value)) } : {}),
+          ...(Array.isArray(data.rg) ? { rg: data.rg.map(Number) } : {}),
+          ...(Array.isArray(data.tb) ? { tb: data.tb.map(Number) } : {}),
+          ...(Array.isArray(data.capacity) ? { capacity: data.capacity.map(Number) } : {}),
+          ...(Number.isFinite(Number(data.seatsPerTrain))
+            ? { seatsPerTrain: Number(data.seatsPerTrain) }
+            : {})
         };
       });
       onData(map);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, 'history')
+  );
+}
+
+export async function saveHistoricalDay(
+  seasonId: string,
+  dayIndex: number,
+  values: { passengers: number | null; trips: number; capacity: number }
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Pengguna belum login.');
+  const path = `history/${seasonId}`;
+  try {
+    const ref = doc(db, 'history', seasonId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) throw new Error(`Data historis ${seasonId} tidak ditemukan.`);
+    const current = snap.data();
+    const p = Array.isArray(current.p) ? current.p.map((value) => value == null ? null : Number(value)) : [];
+    const k = Array.isArray(current.k) ? current.k.map(Number) : [];
+    const capacity = Array.isArray(current.capacity) ? current.capacity.map(Number) : [];
+    if (!Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex >= p.length || dayIndex >= k.length) {
+      throw new Error('Indeks tanggal historis tidak valid.');
+    }
+    if ((values.passengers !== null && (!Number.isFinite(values.passengers) || values.passengers < 0)) ||
+      !Number.isInteger(values.trips) || values.trips < 0 ||
+      !Number.isInteger(values.capacity) || values.capacity < 0) {
+      throw new Error('Nilai historis harus berupa bilangan bulat nol atau lebih.');
+    }
+    p[dayIndex] = values.passengers;
+    k[dayIndex] = values.trips;
+    if (capacity.length !== k.length) {
+      while (capacity.length < k.length) capacity.push(0);
+    }
+    capacity[dayIndex] = values.capacity;
+    await setDoc(ref, {
+      p,
+      k,
+      capacity,
+      updatedBy: uid,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/** Expose old Renop docs for an explicit review/import in the new posko editor. */
+export function subscribeLegacyRenopPlans(onData: (plans: PlanMap) => void): () => void {
+  const q = query(collection(db, 'history'), limit(100));
+  return onSnapshot(q, (snap) => {
+    const plans: PlanMap = {};
+    snap.docs.forEach((item) => {
+      const nataruMatch = item.id.match(/^renop(\d{4})$/);
+      const lebaranMatch = item.id.match(/^lebaran_renop(\d{4})$/);
+      const match = nataruMatch || lebaranMatch;
+      if (!match) return;
+      const raw = item.data();
+      if (!Array.isArray(raw.k)) return;
+      const id = `${nataruMatch ? 'nataru' : 'lebaran'}_${match[1]}`;
+      plans[id] = {
+        k: raw.k.map(Number),
+        ...(Array.isArray(raw.rg) ? { rg: raw.rg.map(Number) } : {}),
+        ...(Array.isArray(raw.tb) ? { tb: raw.tb.map(Number) } : {}),
+        ...(Array.isArray(raw.capacity) ? { capacity: raw.capacity.map(Number) } : {}),
+        ...(Array.isArray(raw.pred) ? { pred: raw.pred.map((value) => value == null ? null : Number(value)) } : {})
+      };
+    });
+    onData(plans);
+  }, (error) => handleFirestoreError(error, OperationType.LIST, 'history (legacy Renop review)'));
+}
+
+function parsePoskoConfig(id: string, raw: Record<string, unknown>): PoskoConfig | null {
+  if (raw.schemaVersion !== 1) return null;
+  const type = raw.type;
+  if (type !== 'nataru' && type !== 'lebaran' && type !== 'regular') return null;
+  const config: PoskoConfig = {
+    id,
+    type,
+    year: Number(raw.year),
+    title: String(raw.title || ''),
+    startDate: String(raw.startDate || ''),
+    endDate: String(raw.endDate || ''),
+    durationDays: Number(raw.durationDays),
+    ...(typeof raw.anchorDate === 'string' ? { anchorDate: raw.anchorDate } : {}),
+    phase1Label: String(raw.phase1Label || ''),
+    phase1Days: Number(raw.phase1Days),
+    phase2Label: String(raw.phase2Label || ''),
+    phase2Days: Number(raw.phase2Days),
+    phase3Label: String(raw.phase3Label || ''),
+    phase3Days: Number(raw.phase3Days),
+    schemaVersion: 1,
+    ...(typeof raw.updatedBy === 'string' ? { updatedBy: raw.updatedBy } : {}),
+    ...(raw.updatedAt ? { updatedAt: raw.updatedAt } : {})
+  };
+  try {
+    resolveStoredPoskoConfig(config);
+    return config;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribePoskoConfigs(
+  onData: (configs: PoskoConfigMap) => void
+): () => void {
+  const q = query(collection(db, 'posko_configs'), limit(200));
+  return onSnapshot(q, (snap) => {
+    const configs: PoskoConfigMap = {};
+    snap.docs.forEach((item) => {
+      const config = parsePoskoConfig(item.id, item.data());
+      if (config) configs[item.id] = config;
+    });
+    onData(configs);
+  }, (error) => handleFirestoreError(error, OperationType.LIST, 'posko_configs'));
+}
+
+export function subscribePoskoPlan(
+  poskoId: string,
+  startDate: string,
+  endDate: string,
+  onData: (days: PlannedDay[]) => void
+): () => void {
+  if (!poskoId || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(collection(db, 'posko_plans', poskoId, 'days'), where('date', '>=', startDate), where('date', '<=', endDate), orderBy('date', 'asc'), limit(45));
+  return onSnapshot(q, (snap) => {
+    const days = snap.docs.flatMap((item) => {
+      const raw = item.data();
+      const day: PlannedDay = {
+        date: String(raw.date || item.id),
+        regular: Number(raw.regular),
+        additional: Number(raw.additional),
+        capacity: Number(raw.capacity),
+        ...(typeof raw.updatedBy === 'string' ? { updatedBy: raw.updatedBy } : {}),
+        ...(raw.updatedAt ? { updatedAt: raw.updatedAt } : {})
+      };
+      return /^\d{4}-\d{2}-\d{2}$/.test(day.date) &&
+        [day.regular, day.additional, day.capacity].every((value) => Number.isFinite(value) && value >= 0)
+        ? [day]
+        : [];
+    });
+    onData(days);
+  }, (error) => handleFirestoreError(error, OperationType.LIST, `posko_plans/${poskoId}/days`));
+}
+
+export async function savePoskoConfiguration(
+  config: PoskoConfig,
+  days: PlannedDay[],
+  prediction?: (number | null)[] | null
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Pengguna belum login.');
+  if (!/^(nataru|lebaran)_\d{4}$/.test(config.id) && !/^regular_\d{4}_[a-zA-Z0-9_-]{3,40}$/.test(config.id)) {
+    throw new Error('ID posko tidak valid.');
+  }
+  if ((config.type === 'regular') !== config.id.startsWith('regular_')) {
+    throw new Error('Jenis posko dan ID posko tidak cocok.');
+  }
+  if (config.type !== 'regular' && config.id !== `${config.type}_${config.year}`) {
+    throw new Error('Tahun pada ID konfigurasi harus sama dengan tahun posko.');
+  }
+  if (config.type === 'regular' && !config.id.startsWith(`regular_${config.year}_`)) {
+    throw new Error('Tahun pada ID konfigurasi Reguler harus sama dengan tahun posko.');
+  }
+  let resolved;
+  try {
+    resolved = resolveStoredPoskoConfig(config);
+  } catch (error) {
+    throw error instanceof Error ? error : new Error('Konfigurasi posko tidak valid.');
+  }
+  if (days.length !== config.durationDays) throw new Error('Jumlah baris Renop harus sama dengan durasi posko.');
+  const expectedDates = days.map((_, index) => dateKey(resolved.dayDate(index)));
+  const actualDates = days.map((day) => day.date);
+  if (new Set(actualDates).size !== actualDates.length || actualDates.some((date, index) => date !== expectedDates[index])) {
+    throw new Error('Tanggal Renop harus berurutan dan sama dengan rentang posko.');
+  }
+  if (days.some((day) => ![day.regular, day.additional, day.capacity].every((n) => Number.isInteger(n) && n >= 0))) {
+    throw new Error('Renop dan kapasitas harus berupa bilangan bulat nol atau lebih.');
+  }
+  if (prediction !== undefined && prediction !== null &&
+    (prediction.length !== days.length || prediction.some((value) => value !== null && (!Number.isFinite(value) || value < 0)))) {
+    throw new Error('Prediksi spreadsheet harus memiliki satu nilai (angka atau sel kosong) untuk setiap tanggal posko.');
+  }
+
+  const configRef = doc(db, 'posko_configs', config.id);
+  const planRef = doc(db, 'posko_plans', config.id);
+  let existingConfig;
+  let existingPlan;
+  try {
+    [existingConfig, existingPlan] = await Promise.all([getDoc(configRef), getDoc(planRef)]);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    const message = error instanceof Error ? error.message : String(error);
+    if (code === 'permission-denied' || message.includes('Missing or insufficient permissions')) {
+      throw new Error(`Firestore menolak akses baca ${config.id}. Pastikan file firestore.rules terbaru sudah di-Publish pada database aplikasi dan users/${uid}.role bernilai adm.`);
+    }
+    handleFirestoreError(error, OperationType.GET, `posko_configs/${config.id} + posko_plans/${config.id}`);
+  }
+  const batch = writeBatch(db);
+  const timestamp = serverTimestamp();
+  // `id` is already the Firestore document ID; keep the document payload to
+  // the fields allowed by isValidPoskoConfig in firestore.rules.
+  const { id: _poskoId, ...configData } = config;
+  batch.set(configRef, {
+    ...configData,
+    createdAt: existingConfig.exists() ? existingConfig.data().createdAt : timestamp,
+    updatedBy: uid,
+    updatedAt: timestamp
+  });
+  batch.set(planRef, {
+    poskoId: config.id,
+    schemaVersion: 1,
+    rowCount: days.length,
+    createdAt: existingPlan.exists() ? existingPlan.data().createdAt : timestamp,
+    updatedBy: uid,
+    updatedAt: timestamp
+  });
+  days.forEach((day) => {
+    batch.set(doc(db, 'posko_plans', config.id, 'days', day.date), {
+      date: day.date,
+      regular: day.regular,
+      additional: day.additional,
+      capacity: day.capacity,
+      updatedBy: uid,
+      updatedAt: timestamp
+    });
+  });
+  if (prediction !== undefined) {
+    const importedPlanRef = doc(db, 'plans', config.id);
+    batch.set(importedPlanRef, {
+      k: days.map((day) => day.regular + day.additional),
+      rg: days.map((day) => day.regular),
+      tb: days.map((day) => day.additional),
+      capacity: days.map((day) => day.capacity),
+      pred: prediction ?? deleteField(),
+      updatedBy: uid,
+      updatedAt: timestamp
+    }, { merge: true });
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    const message = error instanceof Error ? error.message : String(error);
+    if (code === 'permission-denied' || message.includes('Missing or insufficient permissions')) {
+      throw new Error(`Firestore menolak ${config.id}. Periksa role adm pada users/${uid} dan publikasikan firestore.rules untuk posko_configs/posko_plans.`);
+    }
+    handleFirestoreError(error, OperationType.WRITE, `posko_configs/${config.id} + posko_plans/${config.id}`);
+  }
+}
+
+export function subscribePlans(onData: (plans: PlanMap) => void): () => void {
+  const q = query(collection(db, 'plans'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const plans: PlanMap = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as OperatingPlan;
+        if (!Array.isArray(data.k)) return;
+        plans[d.id] = {
+          k: data.k.map(Number),
+          rg: Array.isArray(data.rg) ? data.rg.map(Number) : [],
+          tb: Array.isArray(data.tb) ? data.tb.map(Number) : [],
+          capacity: Array.isArray(data.capacity) ? data.capacity.map(Number) : [],
+          ...(Array.isArray(data.pred) ? { pred: data.pred.map((value) => value == null ? null : Number(value)) } : {}),
+          ...(data.updatedBy ? { updatedBy: String(data.updatedBy) } : {}),
+          ...(data.updatedAt ? { updatedAt: data.updatedAt } : {})
+        };
+      });
+      onData(plans);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'plans')
   );
 }
 
@@ -637,7 +1033,7 @@ export async function createIncident(
   const id = `inc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const path = `incidents/${id}`;
   try {
-    await setDoc(doc(db, 'incidents', id), {
+    const incData: Record<string, unknown> = {
       date: payload.date.slice(0, 10),
       classification: payload.classification.trim().slice(0, 80),
       time: payload.time.trim().slice(0, 10),
@@ -648,7 +1044,11 @@ export async function createIncident(
       updatedBy: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
-    });
+    };
+    if (payload.delayMinutes != null && !Number.isNaN(Number(payload.delayMinutes))) {
+      incData.delayMinutes = Math.max(0, Math.round(Number(payload.delayMinutes)));
+    }
+    await setDoc(doc(db, 'incidents', id), incData);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -677,6 +1077,23 @@ function buildSettingsPayload(settings: MainSettings): Record<string, unknown> {
     const sd = String(settings.customStartDate).trim();
     payload.customStartDate = /^\d{4}-\d{2}-\d{2}$/.test(sd) ? sd : '';
   }
+  if (settings.periodStartDates != null) {
+    payload.periodStartDates = Object.fromEntries(
+      Object.entries(settings.periodStartDates)
+        .filter(([key, value]) => /^(nataru|lebaran|custom)_\d{4}$/.test(key) && /^\d{4}-\d{2}-\d{2}$/.test(value))
+        .slice(-50)
+    );
+  }
+  // Do not send this newer field as an empty map during unrelated settings
+  // saves. This keeps profile saves compatible until the deployed Firestore
+  // rules include periodRangeStartDates; the date-save action sends it once set.
+  if (settings.periodRangeStartDates && Object.keys(settings.periodRangeStartDates).length > 0) {
+    payload.periodRangeStartDates = Object.fromEntries(
+      Object.entries(settings.periodRangeStartDates)
+        .filter(([key, value]) => /^(nataru|lebaran|custom)_\d{4}$/.test(key) && /^\d{4}-\d{2}-\d{2}$/.test(value))
+        .slice(-50)
+    );
+  }
   if (settings.customDays != null) {
     payload.customDays = Math.min(45, Math.max(7, Math.round(Number(settings.customDays) || 22)));
   }
@@ -689,67 +1106,21 @@ function buildSettingsPayload(settings: MainSettings): Record<string, unknown> {
   if (settings.period2Days != null) {
     payload.period2Days = Math.min(35, Math.max(1, Math.round(Number(settings.period2Days) || 11)));
   }
+  if (settings.normalDays != null) {
+    payload.normalDays = Math.min(30, Math.max(0, Math.round(Number(settings.normalDays) || 0)));
+  }
+  if (settings.dayOfWeekAlign != null) payload.dayOfWeekAlign = Boolean(settings.dayOfWeekAlign);
   return payload;
 }
 
 export async function saveSettings(settings: MainSettings): Promise<void> {
   const path = 'settings/main';
   try {
-    await setDoc(doc(db, 'settings', 'main'), buildSettingsPayload(settings));
+    await setDoc(doc(db, 'settings', 'main'), buildSettingsPayload(settings), { merge: true });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function importDummySeasonData(
-  seasonYear: number,
-  stations: Station[],
-  currentSettings: MainSettings,
-  isAdminUser: boolean
-): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Pengguna belum login.');
-  const payload = buildDummySeasonPayload(seasonYear, stations);
-  const path = `daily/${seasonYear}-12-11`;
-  try {
-    const batch = writeBatch(db);
-    payload.dailyRecords.forEach((rec) => {
-      batch.set(doc(db, 'daily', rec.dateKey), {
-        passengers: rec.passengers,
-        trip: rec.trip,
-        updatedBy: uid,
-        updatedAt: serverTimestamp()
-      });
-    });
-
-    payload.incidents.forEach((inc) => {
-      batch.set(doc(db, 'incidents', inc.id), {
-        date: inc.date,
-        classification: inc.classification,
-        time: inc.time,
-        location: inc.location,
-        trainNo: inc.trainNo,
-        description: inc.description,
-        followUp: inc.followUp,
-        updatedBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-    });
-
-    if (isAdminUser) {
-      batch.set(
-        doc(db, 'settings', 'main'),
-        buildSettingsPayload({
-          ...currentSettings,
-          decPrePosko: payload.decPrePosko,
-          dummySeeded: true
-        })
-      );
+    if ((error as { code?: string })?.code === 'permission-denied') {
+      throw new Error('Firestore menolak penyimpanan Profil Posko. Pastikan firestore.rules terbaru sudah dipublikasikan dan akun ini memiliki role Admin pada users/{uid}.');
     }
-
-    await batch.commit();
-  } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -805,15 +1176,10 @@ export async function resetSeasonData(
   }
 }
 
-export async function resetAllTransactionalData(
-  currentSettings: MainSettings,
-  isAdminUser: boolean
-): Promise<void> {
+export async function resetAllTransactionalData(): Promise<void> {
   const path = 'daily';
   try {
-    const deleteAllInCollection = async (
-      colName: 'daily' | 'incidents' | 'history'
-    ) => {
+    const deleteAllInCollection = async (colName: 'daily' | 'incidents') => {
       while (true) {
         const snap = await getDocs(query(collection(db, colName), limit(400)));
         if (snap.empty) break;
@@ -826,28 +1192,53 @@ export async function resetAllTransactionalData(
 
     await deleteAllInCollection('daily');
     await deleteAllInCollection('incidents');
-    await deleteAllInCollection('history');
-
-    const settingsRef = doc(db, 'settings', 'main');
-    const settingsSnap = await getDoc(settingsRef);
-    if (settingsSnap.exists()) {
-      await updateDoc(settingsRef, {
-        decPrePosko: 0,
-        dummySeeded: true,
-        updatedAt: serverTimestamp()
-      });
-    } else if (isAdminUser) {
-      await setDoc(
-        settingsRef,
-        buildSettingsPayload({
-          ...currentSettings,
-          decPrePosko: 0,
-          dummySeeded: true
-        })
-      );
-    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function resetAllPoskoConfigurations(): Promise<void> {
+  let currentOperation = OperationType.LIST;
+  let currentPath = 'posko_plans';
+  const deleteRefs = async (refs: Array<{ ref: ReturnType<typeof doc> }>) => {
+    for (let start = 0; start < refs.length; start += 400) {
+      const batch = writeBatch(db);
+      const chunk = refs.slice(start, start + 400);
+      currentOperation = OperationType.DELETE;
+      currentPath = chunk.length === 1
+        ? chunk[0].ref.path
+        : `${chunk[0].ref.path} (+${chunk.length - 1} dokumen lain)`;
+      chunk.forEach((item) => batch.delete(item.ref));
+      await batch.commit();
+    }
+  };
+
+  try {
+    while (true) {
+      currentOperation = OperationType.LIST;
+      currentPath = 'posko_plans';
+      const headersSnap = await getDocs(query(collection(db, 'posko_plans'), limit(400)));
+      if (headersSnap.empty) break;
+      for (const header of headersSnap.docs) {
+        currentOperation = OperationType.LIST;
+        currentPath = `posko_plans/${header.id}/days`;
+        const daysSnap = await getDocs(collection(db, 'posko_plans', header.id, 'days'));
+        await deleteRefs(daysSnap.docs);
+      }
+      await deleteRefs(headersSnap.docs);
+    }
+
+    for (const collectionName of ['plans', 'posko_configs'] as const) {
+      while (true) {
+        currentOperation = OperationType.LIST;
+        currentPath = collectionName;
+        const snap = await getDocs(query(collection(db, collectionName), limit(400)));
+        if (snap.empty) break;
+        await deleteRefs(snap.docs);
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, currentOperation, currentPath);
   }
 }
 

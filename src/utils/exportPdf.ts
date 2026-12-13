@@ -396,7 +396,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     const padChart = 2.5;
     const maxW = contentW - padChart * 2;
     const maxH = chartH - padChart * 2;
-    const aspect = 1240 / 462;
+    const aspect = 1240 / 560;
     let drawW = maxW;
     let drawH = drawW / aspect;
     if (drawH > maxH) {

@@ -1,29 +1,37 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildCustomRangeSeries,
   buildDailyAnalysis,
+  buildNormalBaseline,
   buildPeriodSummaries,
   buildPrediction,
   buildSeries,
   catmullRomPath,
   dateKey,
   getEffectiveDecPrePosko,
+  getLebaranStartOffset,
+  getHistorySeason,
   HF,
   HR,
   MF,
   N,
   pairStats,
   rangeStats,
-  resolvePoskoConfig
+  resolvePoskoConfig,
+  resolveStoredPoskoConfig
 } from '../constants/initialData';
-import { DailyRecord, HistoryMap, Incident, MainSettings } from '../types';
+import { DailyRecord, HistoryMap, Incident, MainSettings, PlanMap, PoskoConfig, PoskoConfigMap } from '../types';
 import { exportDashboardPdf, PdfCardItem, PdfSubCardItem } from '../utils/exportPdf';
 
 interface DashboardViewProps {
   history: HistoryMap;
+  plans: PlanMap;
   dailyMap: Record<string, DailyRecord>;
   incidents: Incident[];
   settings: MainSettings;
+  poskoConfigs: PoskoConfigMap;
+  selectedPoskoId: string;
+  poskoConfig?: PoskoConfig;
+  onSelectPosko: (id: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -63,9 +71,14 @@ const DeltaLine: React.FC<DeltaProps> = ({ a, b, label }) => {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   history,
+  plans,
   dailyMap,
   incidents,
   settings,
+  poskoConfigs,
+  selectedPoskoId,
+  poskoConfig,
+  onSelectPosko,
   onToast
 }) => {
   const [mainYear, setMainYear] = useState<number>(2026);
@@ -79,44 +92,116 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [pdfBusy, setPdfBusy] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
+  useEffect(() => {
+    if (poskoConfig && mainYear !== poskoConfig.year) setMainYear(poskoConfig.year);
+  }, [poskoConfig, mainYear]);
+
   const posko = useMemo(
-    () => resolvePoskoConfig(settings, mainYear),
-    [settings, mainYear]
+    () => poskoConfig?.year === mainYear ? resolveStoredPoskoConfig(poskoConfig) : resolvePoskoConfig(settings, mainYear),
+    [settings, mainYear, poskoConfig]
   );
   const isNataru = posko.mode === 'nataru';
   const totalDays = posko.totalDays;
 
   const years = useMemo(() => {
     const arr: number[] = [];
-    for (let y = 2019; y <= 2027; y++) arr.push(y);
+    for (let y = 2019; y <= 2035; y++) arr.push(y);
     return arr;
   }, []);
 
-  const M = useMemo(
+  // A comparison year must have actual data and precede the selected target year.
+  // This prevents an empty future year (for example 2027) from looking like a
+  // valid comparator when the target is the 2026 Excel forecast.
+  const comparisonYears = useMemo(
     () =>
-      isNataru
-        ? buildSeries(mainYear, history, dailyMap, settings)
-        : buildCustomRangeSeries(posko.startDate, totalDays, dailyMap),
-    [isNataru, mainYear, history, dailyMap, settings, posko.startDate, totalDays]
+      years.filter(
+        (year) =>
+          year < mainYear &&
+          buildSeries(year, history, dailyMap, settings).p.some((value) => value != null)
+      ),
+    [years, mainYear, history, dailyMap, settings]
+  );
+
+  useEffect(() => {
+    if (comparisonYears.length && !comparisonYears.includes(compYear)) {
+      setCompYear(comparisonYears[comparisonYears.length - 1]);
+    }
+  }, [comparisonYears, compYear]);
+
+  const M = useMemo(
+    () => buildSeries(mainYear, history, dailyMap, settings),
+    [mainYear, history, dailyMap, settings]
   );
   const O = useMemo(
-    () =>
-      isNataru
-        ? buildSeries(compYear, history, dailyMap, settings)
-        : {
-            p: Array(totalDays).fill(null) as (number | null)[],
-            k: [] as number[],
-            rg: [] as number[],
-            tb: [] as number[]
-          },
-    [isNataru, compYear, history, dailyMap, settings, totalDays]
+    () => buildSeries(compYear, history, dailyMap, settings),
+    [compYear, history, dailyMap, settings]
   );
   const P = useMemo(
+    () => buildPrediction(mainYear, history, dailyMap, settings.growthPct, settings, plans),
+    [mainYear, history, dailyMap, settings, plans]
+  );
+  const renopPlan = useMemo(
+    () => {
+      const key = poskoConfig?.year === mainYear
+        ? poskoConfig.id
+        : `${isNataru ? 'nataru' : posko.mode === 'lebaran' ? 'lebaran' : 'custom'}_${mainYear}`;
+      const plan = plans[key];
+      if (!plan) return undefined;
+      const offset = plan.days
+        ? 0
+        : isNataru
+        ? 0
+        : getLebaranStartOffset(totalDays) - getLebaranStartOffset(plan.k.length);
+      const align = (values?: number[]) =>
+        Array.from({ length: totalDays }, (_, index) => {
+          const sourceIndex = index + offset;
+          return sourceIndex >= 0 && sourceIndex < (values?.length || 0)
+            ? Number(values?.[sourceIndex]) || 0
+            : 0;
+        });
+      const alignPrediction = (values?: (number | null)[]) =>
+        Array.from({ length: totalDays }, (_, index) => {
+          const sourceIndex = index + offset;
+          if (sourceIndex < 0 || sourceIndex >= (values?.length || 0)) return 0;
+          const value = values?.[sourceIndex];
+          return value == null ? null : Number(value) || 0;
+        });
+      return {
+        ...plan,
+        k: align(plan.k),
+        rg: align(plan.rg),
+        tb: align(plan.tb),
+        capacity: align(plan.capacity),
+        pred: plan.pred ? alignPrediction(plan.pred) : undefined
+      };
+    },
+    [isNataru, mainYear, plans, totalDays, poskoConfig, posko.mode]
+  );
+  const renopSeries = renopPlan?.k ?? [];
+  const renopReguler = renopPlan?.rg ?? [];
+  const renopTambahan = renopPlan?.tb ?? [];
+  const renopCapacity = renopPlan?.capacity ?? [];
+  const actualDailyTrips = useMemo(
     () =>
-      isNataru
-        ? buildPrediction(mainYear, history, dailyMap, settings.growthPct, settings)
-        : (Array(totalDays).fill(null) as (number | null)[]),
-    [isNataru, mainYear, history, dailyMap, settings, totalDays]
+      Array.from({ length: totalDays }, (_, d) => {
+        if (posko.mode === 'lebaran' && !posko.dateConfigured) {
+          return { rg: 0, tb: 0, total: 0 };
+        }
+        const trip = dailyMap[dateKey(posko.dayDate(d))]?.trip;
+        const rg = Number(trip?.rg) || 0;
+        const tb = Number(trip?.tb) || 0;
+        return { rg, tb, total: Number(trip?.total) || rg + tb };
+      }),
+    [dailyMap, posko, totalDays]
+  );
+  const predictionPeakIndex = useMemo(
+    () =>
+      P.reduce<number>(
+        (peak, value, index) =>
+          value != null && (peak < 0 || value > (P[peak] ?? -1)) ? index : peak,
+        -1
+      ),
+    [P]
   );
 
   const R = M.p;
@@ -130,69 +215,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const hasR = lastIdx >= 0;
   const OP = O.p;
-  const nrm = rangeStats(R, posko.period1.a, posko.period1.b);
+  const nrm = useMemo(
+    () => buildNormalBaseline(mainYear, posko, R, history, dailyMap),
+    [mainYear, posko, R, history, dailyMap]
+  );
   const nv = nrm ? nrm.avg : null;
 
   const li = hasR ? lastIdx : 0;
   const allStats = rangeStats(R, 0, totalDays - 1);
-  const oaStats =
-    isNataru && hasR ? pairStats(R, OP, 0, totalDays - 1) : null;
+  const oaStats = hasR ? pairStats(R, OP, 0, totalDays - 1) : null;
   const Rl = hasR ? R[li] : null;
-  const paStats = isNataru && hasR ? pairStats(R, P, 0, totalDays - 1) : null;
-  const ocStats = isNataru && hasR ? pairStats(R, OP, 0, totalDays - 1) : null;
+  const paStats = hasR ? pairStats(R, P, 0, totalDays - 1) : null;
+  const ocStats = hasR ? pairStats(R, OP, 0, totalDays - 1) : null;
 
-  const hasHistYear = Boolean(history[String(mainYear)]?.p);
-  const effectiveDecPrePosko = isNataru
-    ? getEffectiveDecPrePosko(mainYear, settings.decPrePosko ?? 0, hasHistYear)
-    : 0;
+  const histKeyMain = posko.mode === 'lebaran' ? `lebaran_${mainYear}` : String(mainYear);
+  const hasHistYear = Boolean(getHistorySeason(histKeyMain, history)?.p);
+  const effectiveDecPrePosko = getEffectiveDecPrePosko(
+    mainYear,
+    settings.decPrePosko ?? 0,
+    hasHistYear
+  );
   const periodSummaries = useMemo(
-    () =>
-      isNataru
-        ? buildPeriodSummaries(R, effectiveDecPrePosko, posko)
-        : {
-            praNataru: rangeStats(R, posko.period1.a, posko.period1.b),
-            nataru: rangeStats(R, posko.period2.a, posko.period2.b),
-            pascaNataru: posko.period3
-              ? rangeStats(R, posko.period3.a, posko.period3.b)
-              : null,
-            totalPosko: rangeStats(R, 0, totalDays - 1),
-            decTotal: null,
-            janTotal: null
-          },
-    [isNataru, R, effectiveDecPrePosko, posko, totalDays]
+    () => buildPeriodSummaries(R, effectiveDecPrePosko, posko),
+    [R, effectiveDecPrePosko, posko]
   );
 
   const dailyAnalysis = useMemo(
     () =>
-      isNataru
-        ? buildDailyAnalysis(
-            mainYear,
-            R,
-            OP,
-            effectiveDecPrePosko,
-            posko.dayDate,
-            totalDays,
-            hasHistYear
-          )
-        : [],
-    [isNataru, mainYear, R, OP, effectiveDecPrePosko, posko, totalDays, hasHistYear]
+      buildDailyAnalysis(
+        mainYear,
+        R,
+        OP,
+        effectiveDecPrePosko,
+        posko.dayDate,
+        totalDays,
+        hasHistYear
+      ),
+    [mainYear, R, OP, effectiveDecPrePosko, posko, totalDays, hasHistYear]
   );
-  const lastDayAnalysis = isNataru && hasR ? dailyAnalysis[li] : undefined;
+  const lastDayAnalysis = hasR ? dailyAnalysis[li] : undefined;
   const prevDayVal = hasR && li > 0 ? R[li - 1] : null;
   const lastDayDiff =
     Rl != null && prevDayVal != null ? Rl - prevDayVal : null;
-  const lastDayPctPrev = isNataru
-    ? lastDayAnalysis?.pctPrevDay ?? null
-    : Rl != null && prevDayVal != null && prevDayVal > 0
-    ? ((Rl - prevDayVal) / prevDayVal) * 100
-    : null;
+  const lastDayPctPrev = lastDayAnalysis?.pctPrevDay ?? null;
 
   const pascaCompPair =
-    isNataru && posko.period3 && hasR
+    posko.period3 && hasR
       ? pairStats(R, OP, posko.period3.a, posko.period3.b)
       : null;
   const pascaYoY =
-    isNataru &&
     periodSummaries.pascaNataru &&
     pascaCompPair &&
     pascaCompPair.sum > 0
@@ -202,14 +273,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : null;
 
   const periodCards = [posko.period1, posko.period2];
-  const compLabel = isNataru ? `dari Tahun ${compYear}` : 'dari Pembanding';
-  const predLabel = isNataru ? `dari Prediksi ${mainYear}` : 'dari Target';
-  const normLabel = isNataru
-    ? 'dari Kondisi Normal*'
-    : `dari ${posko.period1.title}*`;
+  const compLabel = `dari Tahun ${compYear}`;
+  const predLabel = `dari Prediksi ${mainYear}`;
+  const normLabel = 'dari Kondisi Normal*';
 
   // Month brackets for X-axis (works for 1, 2, or 3 months seamlessly)
   const monthGroups = useMemo(() => {
+    if (posko.mode === 'lebaran' && !posko.dateConfigured) {
+      return [{ key: 'unconfigured', label: 'TANGGAL BELUM DIATUR', startIdx: 0, endIdx: totalDays - 1 }];
+    }
     const groups: {
       key: string;
       label: string;
@@ -235,34 +307,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const L = 76;
     const Rr = 62;
     const T = 26;
-    const H = 304;
+    const H = 400;
     const W = 1240;
     const bw = (W - L - Rr) / totalDays;
     const X = (d: number) => L + (d + 0.5) * bw;
 
-    const isHistoricalMain = isNataru && mainYear <= 2025 && hasHistYear;
-    const visibleCompP: (number | null)[] =
-      isNataru && layers.comp
-        ? isHistoricalMain
-          ? O.p
-          : O.p.map((v, d) => (M.p[d] != null ? v : null))
-        : [];
-    const visiblePredP: (number | null)[] =
-      isNataru && layers.pred
-        ? isHistoricalMain
-          ? P
-          : P.map((v, d) => (M.p[d] != null ? v : null))
-        : [];
+    const visibleCompP: (number | null)[] = layers.comp
+      ? O.p
+      : [];
+    const visiblePredP: (number | null)[] = layers.pred
+      ? P
+      : [];
 
     const allVals = [
       ...M.p.filter((v): v is number => v != null),
       ...visibleCompP.filter((v): v is number => v != null),
       ...visiblePredP.filter((v): v is number => v != null),
-      ...(layers.cap
-        ? M.k
-            .filter((k) => k > 0)
-            .map((k) => k * settings.seatsPerTrain)
-        : [])
+      ...(layers.cap ? (renopCapacity.length ? renopCapacity : M.capacity).filter((capacity) => capacity > 0) : [])
     ];
     const rawMx = allVals.length ? Math.max(...allVals) : 0;
     const mx = rawMx > 0 ? rawMx * 1.15 : 5000;
@@ -279,15 +340,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const top = Math.max(1000, Math.ceil(mx / u) * u);
     const y = (v: number) => T + H * (1 - v / top);
 
-    const hasAnyTrips = M.k.some((k) => k > 0);
-    const kmax = hasAnyTrips ? Math.max(...M.k) : 1;
+    const hasRenopBars = renopSeries.some((k) => k > 0);
+    const hasActualDailyTrips = actualDailyTrips.some((trip) => trip.total > 0);
+    const hasAnyTrips =
+      M.k.some((k) => k > 0) || hasRenopBars || hasActualDailyTrips;
+    const kmax = hasAnyTrips
+      ? Math.max(
+          ...M.k,
+          ...renopSeries,
+          ...actualDailyTrips.map((trip) => trip.total)
+        )
+      : 1;
+    const perkaScale = hasRenopBars ? 5 : 2.8;
     const kt = hasAnyTrips
-      ? Math.max(50, Math.ceil((kmax * 2.8) / 50) * 50)
+      ? Math.max(50, Math.ceil((kmax * perkaScale) / 50) * 50)
       : 50;
     const yk = (v: number) => T + H * (1 - v / kt);
 
-    const capPts: ([number, number] | null)[] = M.k.map((k, d) =>
-      k > 0 ? [X(d), y(k * settings.seatsPerTrain)] : null
+    const capacitySeries = renopCapacity.length ? renopCapacity : M.capacity;
+    const capPts: ([number, number] | null)[] = capacitySeries.map((capacity, d) =>
+      capacity > 0 ? [X(d), y(capacity)] : null
     );
     const capSinglePts = capPts
       .map((pt, d) =>
@@ -305,67 +377,97 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       (m, v, i) => (v != null && (m < 0 || v > (O.p[m] ?? -1)) ? i : m),
       -1
     );
-
-    const hasTambahan = M.tb.some((v) => v > 0);
+    const hasTambahan = hasRenopBars
+      ? renopTambahan.some((value) => value > 0) || actualDailyTrips.some((trip) => trip.tb > 0)
+      : M.tb.some((v) => v > 0);
     const hasChartData = hasR || hasAnyTrips;
 
     const legendItems = [
       {
         type: 'line' as const,
         color: '#10223f',
-        label: isNataru
-          ? `Kapasitas Tempat Duduk ${mainYear}`
-          : 'Kapasitas Tempat Duduk',
+        label: hasRenopBars
+          ? `Kapasitas Tempat Duduk (Renop ${mainYear})`
+          : `Kapasitas Tempat Duduk ${mainYear}`,
         dash: '7 5',
         key: 'cap' as const
       },
-      ...(isNataru
-        ? [
-            {
-              type: 'line' as const,
-              color: '#ff7a1a',
-              label: `Prediksi Volpen ${mainYear}`,
-              dash: '',
-              key: 'pred' as const
-            }
-          ]
-        : []),
       {
+        type: 'line' as const,
+        color: '#1749f5',
+        label: `Prediksi Volpen ${mainYear}`,
+        dash: '7 5',
+        key: 'pred' as const
+      },
+      ...(hasR
+        ? [{
         type: 'dotline' as const,
         color: '#0b2a5b',
-        label: isNataru ? `Volpen ${mainYear}` : `Volpen ${posko.shortName}`,
+        label: `Volpen ${mainYear}`,
         dash: '',
         key: null
-      },
-      ...(isNataru
+        }]
+        : []),
+      ...(O.p.some((v) => v != null)
+        ? [{
+        type: 'line' as const,
+        color: '#e6a700',
+        label: `Volpen ${compYear}`,
+        dash: '',
+        key: 'comp' as const
+        }]
+        : []),
+      ...(hasRenopBars
         ? [
             {
-              type: 'line' as const,
-              color: '#4fb3f6',
-              label: `Volpen ${compYear}`,
+              type: 'bar' as const,
+              color: '#1e88e5',
+              label: `Perjalanan KA Reguler (Renop ${mainYear})`,
               dash: '',
-              key: 'comp' as const
-            }
+              key: 'bar' as const
+            },
+            ...(renopTambahan.some((v) => v > 0)
+              ? [{
+                  type: 'bar' as const,
+                  color: '#4fb3f6',
+                  label: `Perjalanan KA Tambahan (Renop ${mainYear})`,
+                  dash: '',
+                  key: 'bar' as const
+                }]
+              : [])
           ]
+        : []),
+      ...(hasRenopBars && hasActualDailyTrips
+        ? [{
+            type: 'bar' as const,
+            color: '#1565d8',
+            label: 'Realisasi Perka Reguler',
+            dash: '',
+            key: 'bar' as const
+          }]
         : []),
       ...(hasTambahan
         ? [
             {
               type: 'bar' as const,
               color: '#4fb3f6',
-              label: 'Perjalanan KA Tambahan',
+              label: hasRenopBars
+                ? 'Realisasi Perka Tambahan'
+                : 'Perjalanan KA Tambahan',
               dash: '',
               key: 'bar' as const
             }
           ]
         : []),
-      {
+      ...(!hasRenopBars
+        ? [{
         type: 'bar' as const,
         color: '#1565d8',
         label: 'Perjalanan KA Reguler',
         dash: '',
         key: 'bar' as const
-      }
+          }]
+        : [])
     ].filter((item) => !item.key || layers[item.key]);
 
     const itemWidths = legendItems.map(
@@ -388,10 +490,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       kt,
       yk,
       hasChartData,
+      hasRenopBars,
       capPath: catmullRomPath(capPts),
       capSinglePts,
-      predPath: isNataru ? catmullRomPath(toPts(visiblePredP)) : '',
-      compPath: isNataru ? catmullRomPath(toPts(visibleCompP)) : '',
+      predPath: catmullRomPath(toPts(visiblePredP)),
+      compPath: catmullRomPath(toPts(visibleCompP)),
       mainPath: catmullRomPath(toPts(M.p)),
       pm,
       po,
@@ -402,6 +505,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [
     M,
     O,
+    renopSeries,
+    renopCapacity,
+    actualDailyTrips,
     P,
     hasR,
     hasHistYear,
@@ -424,23 +530,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     const ks = M.k
       .map((k, i) =>
-        R[i] != null && k > 0 ? ([k, R[i] as number] as [number, number]) : null
+        R[i] != null && k > 0
+          ? ([k, R[i] as number, M.capacity[i] || k * settings.seatsPerTrain] as [number, number, number])
+          : null
       )
-      .filter((x): x is [number, number] => x !== null);
+      .filter((x): x is [number, number, number] => x !== null);
 
     const totalPerka = M.k.reduce((a, b) => a + b, 0);
 
-    const totalCapValid = ks.reduce(
-      (a, x) => a + x[0] * settings.seatsPerTrain,
-      0
-    );
+    const totalCapValid = ks.reduce((a, x) => a + x[2], 0);
     const lfAvg =
       ks.length && totalCapValid > 0
         ? (ks.reduce((a, x) => a + x[1], 0) / totalCapValid) * 100
         : null;
 
-    const startKey = dateKey(posko.startDate);
-    const endKey = dateKey(posko.endDate);
+    const startKey = posko.dateConfigured ? dateKey(posko.startDate) : '';
+    const endKey = posko.dateConfigured ? dateKey(posko.endDate) : '';
     const seasonIncidents = incidents.filter(
       (x) => x.date >= startKey && x.date <= endKey
     );
@@ -465,7 +570,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const peakDay = busyDays[0];
     const highLfCount = M.k.reduce((cnt, k, i) => {
       const pax = R[i];
-      const cap = k * settings.seatsPerTrain;
+      const cap = M.capacity[i] || k * settings.seatsPerTrain;
       return pax != null && k > 0 && cap > 0 && pax / cap >= 0.9
         ? cnt + 1
         : cnt;
@@ -492,15 +597,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const swapYears = () => {
-    setMainYear(compYear);
-    setCompYear(mainYear);
+    const nextMainYear = compYear;
+    const eligibleComparisons = years.filter(
+      (year) =>
+        year < nextMainYear &&
+        buildSeries(year, history, dailyMap, settings).p.some((value) => value != null)
+    );
+    setMainYear(nextMainYear);
+    const selectedType = poskoConfig?.type || (settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru');
+    const nextConfig = Object.values(poskoConfigs).find((config) => config.type === selectedType && config.year === nextMainYear);
+    onSelectPosko(nextConfig?.id || '__legacy__');
+    setCompYear(
+      eligibleComparisons.includes(mainYear)
+        ? mainYear
+        : eligibleComparisons[eligibleComparisons.length - 1] ?? nextMainYear - 1
+    );
   };
 
-  const headerSubtitle = isNataru
-    ? `Periode ${posko.startDate.getDate()} ${MF[posko.startDate.getMonth()]} ${posko.startDate.getFullYear()} s.d. ${posko.endDate.getDate()} ${MF[posko.endDate.getMonth()]} ${posko.endDate.getFullYear()} · Dibandingkan Tahun ${compYear}`
-    : `Periode ${posko.dayShort(0)} ${posko.startDate.getFullYear()} s.d. ${posko.dayShort(
-        totalDays - 1
-      )} ${posko.endDate.getFullYear()} (${totalDays} hari operasional)`;
+  const headerSubtitle = posko.mode === 'lebaran' && !posko.dateConfigured
+    ? `Tanggal awal rentang Lebaran ${mainYear} belum diatur · Dibandingkan Tahun ${compYear}`
+    : `Periode ${posko.startDate.getDate()} ${MF[posko.startDate.getMonth()]} ${posko.startDate.getFullYear()} s.d. ${posko.endDate.getDate()} ${MF[posko.endDate.getMonth()]} ${posko.endDate.getFullYear()} · Dibandingkan Tahun ${compYear}`;
 
   const holidayMarkers = useMemo(() => {
     if (posko.mode === 'nataru') {
@@ -516,7 +632,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return list;
     }
     if (posko.mode === 'lebaran') {
-      const h1 = posko.period1.b;
+      if (!posko.dateConfigured || !posko.h1Date) return [];
+      const h1 = Math.round((posko.h1Date.getTime() - posko.startDate.getTime()) / 86400000);
+      if (h1 < 0 || h1 >= totalDays) return [];
       const list = [{ idx: h1, label: 'Idulfitri H1' }];
       if (h1 + 1 < totalDays) {
         list.push({ idx: h1 + 1, label: 'Idulfitri H2' });
@@ -572,9 +690,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       const pdfCards: PdfCardItem[] = [
         ...periodCards.map<PdfCardItem>(({ title, a, b, color }) => {
           const x = rangeStats(R, a, b);
-          const o =
-            isNataru && hasR ? pairStats(R, OP, a, b) : null;
-          const pp = isNataru && hasR ? pairStats(R, P, a, b) : null;
+          const o = hasR ? pairStats(R, OP, a, b) : null;
+          const pp = hasR ? pairStats(R, P, a, b) : null;
+          const showNorm = posko.normalDays > 0 || a > 0;
           return {
             title,
             dateLabel: `${posko.dayShort(a)} s.d. ${posko.dayShort(
@@ -589,12 +707,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 deltas: x
                   ? [
                       {
-                        pct: isNataru ? calcPct(x.pk, OP[x.pi]) : null,
+                        pct: calcPct(x.pk, OP[x.pi]),
                         label: compLabel,
                         tone: 'comp'
                       },
                       {
-                        pct: isNataru && hasR ? calcPct(x.pk, P[x.pi]) : null,
+                        pct: hasR ? calcPct(x.pk, P[x.pi]) : null,
                         label: predLabel,
                         tone: 'pred'
                       }
@@ -612,17 +730,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 deltas: x
                   ? [
                       {
-                        pct: isNataru ? calcPct(x.avg, o?.avg) : null,
+                        pct: calcPct(x.avg, o?.avg),
                         label: compLabel,
                         tone: 'comp'
                       },
                       {
-                        pct: isNataru && hasR ? calcPct(x.avg, pp?.avg) : null,
+                        pct: hasR ? calcPct(x.avg, pp?.avg) : null,
                         label: predLabel,
                         tone: 'pred'
                       },
                       {
-                        pct: calcPct(x.avg, a > 0 ? nv : null),
+                        pct: calcPct(x.avg, showNorm ? nv : null),
                         label: normLabel,
                         tone: 'norm'
                       }
@@ -647,12 +765,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               deltas: hasR
                 ? [
                     {
-                      pct: isNataru ? calcPct(Rl, OP[li]) : null,
+                      pct: calcPct(Rl, OP[li]),
                       label: compLabel,
                       tone: 'comp' as const
                     },
                     {
-                      pct: isNataru ? calcPct(Rl, P[li]) : null,
+                      pct: calcPct(Rl, P[li]),
                       label: predLabel,
                       tone: 'pred' as const
                     }
@@ -670,17 +788,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               deltas: allStats
                 ? [
                     {
-                      pct: isNataru ? calcPct(allStats.avg, oaStats?.avg) : null,
+                      pct: calcPct(allStats.avg, oaStats?.avg),
                       label: compLabel,
                       tone: 'comp' as const
                     },
                     {
-                      pct: isNataru && hasR ? calcPct(allStats.avg, paStats?.avg) : null,
+                      pct: hasR ? calcPct(allStats.avg, paStats?.avg) : null,
                       label: predLabel,
                       tone: 'pred' as const
                     },
                     {
-                      pct: isNataru ? calcPct(allStats.avg, nv) : null,
+                      pct: calcPct(allStats.avg, nv),
                       label: normLabel,
                       tone: 'norm' as const
                     }
@@ -694,12 +812,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               deltas: allStats
                 ? [
                     {
-                      pct: isNataru ? calcPct(allStats.sum, ocStats?.sum) : null,
+                      pct: calcPct(allStats.sum, ocStats?.sum),
                       label: compLabel,
                       tone: 'comp' as const
                     },
                     {
-                      pct: isNataru && hasR ? calcPct(allStats.sum, paStats?.sum) : null,
+                      pct: hasR ? calcPct(allStats.sum, paStats?.sum) : null,
                       label: predLabel,
                       tone: 'pred' as const
                     }
@@ -822,13 +940,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             : `Realisasi s.d. ${posko.dayShort(lastIdx)} ${posko
                 .dayDate(lastIdx)
                 .getFullYear()}`,
-        footnoteText: isNataru
-          ? `Ket: *) Periode kondisi normal adalah ${posko.dayShort(
-              posko.period1.a
-            )} s.d. ${posko.dayShort(posko.period1.b)} (rerata harian ${
-              posko.period1.title
-            } tahun utama).`
-          : `Ket: *) Basis pembanding normal menggunakan rerata harian ${posko.period1.title}.`,
+        footnoteText:
+          posko.mode === 'lebaran'
+            ? `Ket: *) Periode kondisi normal adalah ${posko.normalLabel} (7 hari sebelum ${posko.period1.title}).`
+            : `Ket: *) Periode kondisi normal adalah ${posko.dayShort(
+                posko.period1.a
+              )} s.d. ${posko.dayShort(posko.period1.b)} (rerata harian ${
+                posko.period1.title
+              } tahun utama).`,
         p2HeaderTitle: `Ringkasan Operasi & Analisis - ${posko.shortName}`,
         p2HeaderSubtitle: headerSubtitle.replace('·', '|'),
         subCards: customSubCards,
@@ -867,76 +986,88 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <section id="dash">
       <div className="bar noprint">
-        {isNataru ? (
-          <div className="bar-group">
-            <label htmlFor="sy">Tahun utama</label>
-            <select
-              id="sy"
-              className="nataru-select"
-              value={mainYear}
-              onChange={(e) => setMainYear(Number(e.target.value))}
-            >
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+        <div className="bar-group">
+          <label htmlFor="sy">Tahun utama</label>
+          <select
+            id="sy"
+            className="nataru-select"
+            value={mainYear}
+            onChange={(e) => {
+              const year = Number(e.target.value);
+              const selectedType = poskoConfig?.type || (settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru');
+              const nextConfig = Object.values(poskoConfigs).find((config) => config.type === selectedType && config.year === year);
+              setMainYear(year);
+              onSelectPosko(nextConfig?.id || '__legacy__');
+            }}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
 
-            <button
-              type="button"
-              className="ib"
-              onClick={swapYears}
-              title="Tukar tahun utama dan pembanding"
-              style={{ padding: 7, marginLeft: 0 }}
-            >
-              <span className="mi">swap_horiz</span>
-            </button>
+          <label htmlFor="pc">Posko</label>
+          <select
+            id="pc"
+            className="nataru-select"
+            value={selectedPoskoId}
+            onChange={(event) => {
+              const id = event.target.value;
+              const config = poskoConfigs[id];
+              onSelectPosko(id || '__legacy__');
+              if (config) setMainYear(config.year);
+            }}
+          >
+            <option value="">Konfigurasi lama</option>
+            {Object.values(poskoConfigs).sort((a, b) => b.year - a.year || a.title.localeCompare(b.title)).map((config) => (
+              <option key={config.id} value={config.id}>{config.title} · {config.year}</option>
+            ))}
+          </select>
 
-            <label htmlFor="sc">Tahun pembanding</label>
-            <select
-              id="sc"
-              className="nataru-select"
-              value={compYear}
-              onChange={(e) => setCompYear(Number(e.target.value))}
-            >
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="bar-group">
-            <span className="tg" style={{ fontSize: 12, padding: '5px 10px' }}>
-              Mode Posko: {posko.shortName} ({totalDays} hari)
-            </span>
-          </div>
-        )}
+          <button
+            type="button"
+            className="ib"
+            onClick={swapYears}
+            title="Tukar tahun utama dan pembanding"
+            style={{ padding: 7, marginLeft: 0 }}
+          >
+            <span className="mi">swap_horiz</span>
+          </button>
+
+          <label htmlFor="sc">Tahun pembanding</label>
+          <select
+            id="sc"
+            className="nataru-select"
+            value={compYear}
+            onChange={(e) => setCompYear(Number(e.target.value))}
+          >
+            {comparisonYears.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <span className="sp hidden md:inline-block" />
 
         <div className="bar-group">
           <label>Tampilkan di grafik</label>
-          {isNataru && (
-            <>
-              <button
-                type="button"
-                className={`ch ${layers.pred ? 'on' : ''}`}
-                onClick={() => toggleLayer('pred')}
-              >
-                Prediksi
-              </button>
-              <button
-                type="button"
-                className={`ch ${layers.comp ? 'on' : ''}`}
-                onClick={() => toggleLayer('comp')}
-              >
-                Pembanding {compYear}
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            className={`ch ${layers.pred ? 'on' : ''}`}
+            onClick={() => toggleLayer('pred')}
+          >
+            Prediksi
+          </button>
+          <button
+            type="button"
+            className={`ch ${layers.comp ? 'on' : ''}`}
+            onClick={() => toggleLayer('comp')}
+          >
+            Pembanding {compYear}
+          </button>
           <button
             type="button"
             className={`ch ${layers.cap ? 'on' : ''}`}
@@ -996,14 +1127,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
         </div>
+        {posko.mode === 'lebaran' && !posko.dateConfigured && (
+          <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 text-amber-900 text-sm font-semibold">
+            Tanggal awal rentang Lebaran {mainYear} belum dikonfigurasi. Atur tanggal mulai dan durasinya di Master Data → Rencana Operasi &amp; Kapasitas sebelum memakai tanggal dan penanda hari pada grafik.
+          </div>
+        )}
 
         <div className="poster-body">
           <div className="frame">
             {periodCards.map(({ title, a, b, color }) => {
               const x = rangeStats(R, a, b);
-              const o =
-                isNataru && hasR ? pairStats(R, OP, a, b) : null;
-              const pp = isNataru && hasR ? pairStats(R, P, a, b) : null;
+              const o = hasR ? pairStats(R, OP, a, b) : null;
+              const pp = hasR ? pairStats(R, P, a, b) : null;
+              const showNorm = posko.normalDays > 0 || a > 0;
 
               return (
                 <div
@@ -1029,12 +1165,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <>
                           <DeltaLine
                             a={x.pk}
-                            b={isNataru ? OP[x.pi] : null}
+                            b={OP[x.pi]}
                             label={compLabel}
                           />
                           <DeltaLine
                             a={x.pk}
-                            b={isNataru && hasR ? P[x.pi] : null}
+                            b={hasR ? P[x.pi] : null}
                             label={predLabel}
                           />
                         </>
@@ -1057,17 +1193,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <>
                           <DeltaLine
                             a={x.avg}
-                            b={isNataru ? o?.avg : null}
+                            b={o?.avg}
                             label={compLabel}
                           />
                           <DeltaLine
                             a={x.avg}
-                            b={isNataru && hasR ? pp?.avg : null}
+                            b={hasR ? pp?.avg : null}
                             label={predLabel}
                           />
                           <DeltaLine
                             a={x.avg}
-                            b={a > 0 ? nv : null}
+                            b={showNorm ? nv : null}
                             label={normLabel}
                           />
                         </>
@@ -1101,12 +1237,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <>
                       <DeltaLine
                         a={Rl}
-                        b={isNataru ? OP[li] : null}
+                        b={OP[li]}
                         label={compLabel}
                       />
                       <DeltaLine
                         a={Rl}
-                        b={isNataru ? P[li] : null}
+                        b={P[li]}
                         label={predLabel}
                       />
                     </>
@@ -1129,17 +1265,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <>
                       <DeltaLine
                         a={allStats.avg}
-                        b={isNataru ? oaStats?.avg : null}
+                        b={oaStats?.avg}
                         label={compLabel}
                       />
                       <DeltaLine
                         a={allStats.avg}
-                        b={isNataru && hasR ? paStats?.avg : null}
+                        b={hasR ? paStats?.avg : null}
                         label={predLabel}
                       />
                       <DeltaLine
                         a={allStats.avg}
-                        b={isNataru ? nv : null}
+                        b={nv}
                         label={normLabel}
                       />
                     </>
@@ -1158,12 +1294,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <>
                       <DeltaLine
                         a={allStats.sum}
-                        b={isNataru ? ocStats?.sum : null}
+                        b={ocStats?.sum}
                         label={compLabel}
                       />
                       <DeltaLine
                         a={allStats.sum}
-                        b={isNataru && hasR ? paStats?.sum : null}
+                        b={hasR ? paStats?.sum : null}
                         label={predLabel}
                       />
                     </>
@@ -1175,17 +1311,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="foot">
-            {isNataru ? (
+            {posko.mode === 'lebaran' ? (
+              <>
+                Ket: *) Periode kondisi normal adalah {posko.normalLabel} (7 hari sebelum {posko.period1.title}).
+              </>
+            ) : (
               <>
                 Ket: *) Periode kondisi normal adalah{' '}
                 {posko.dayShort(posko.period1.a)} s.d.{' '}
                 {posko.dayShort(posko.period1.b)} (rerata harian{' '}
                 {posko.period1.title} tahun utama).
-              </>
-            ) : (
-              <>
-                Ket: *) Pembanding kondisi normal menggunakan rerata harian{' '}
-                {posko.period1.title}. Profil posko dapat diatur di Master Data.
               </>
             )}
           </div>
@@ -1193,7 +1328,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="chart">
             <svg
               ref={svgRef}
-              viewBox="0 0 1240 462"
+              viewBox="0 0 1240 560"
               aria-label={`Grafik kombinasi ${posko.shortName}`}
             >
               <defs>
@@ -1201,10 +1336,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <stop offset="0%" stopColor="#1565d8" />
                   <stop offset="100%" stopColor="#0b2a5b" />
                 </linearGradient>
+                {chartBands.map((band, index) => (
+                  <clipPath key={`phase-label-clip-${index}`} id={`phase-label-clip-${index}`}>
+                    <rect
+                      x={chartData.L + band.a * chartData.bw + 2}
+                      y={chartData.T}
+                      width={Math.max(0, (band.b - band.a + 1) * chartData.bw - 4)}
+                      height={30}
+                    />
+                  </clipPath>
+                ))}
               </defs>
 
-              {chartBands.map((band) => (
-                <g key={band.label}>
+              {chartBands.map((band, index) => (
+                <g key={`${band.a}-${band.b}-${band.label}`}>
                   <rect
                     x={chartData.L + band.a * chartData.bw}
                     y={chartData.T}
@@ -1213,12 +1358,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     fill={band.fill}
                   />
                   <text
-                    x={chartData.L + band.a * chartData.bw + 10}
+                    x={chartData.L + (band.a + band.b + 1) * chartData.bw / 2}
                     y={chartData.T + 15}
-                    textAnchor="start"
+                    textAnchor="middle"
                     fontSize="10.5"
                     fontWeight="700"
                     fill="#3e6296"
+                    clipPath={`url(#phase-label-clip-${index})`}
                   >
                     {band.label}
                   </text>
@@ -1306,7 +1452,126 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </text>
               )}
 
-              {layers.bar &&
+              {layers.bar && chartData.hasRenopBars &&
+                renopSeries.map((planK, d) => {
+                  const actual = actualDailyTrips[d];
+                  if (planK <= 0 && actual.total <= 0) return null;
+                  const hasActual = actual.total > 0;
+                  const baseBottom = chartData.T + chartData.H;
+                  const planTop = chartData.yk(planK);
+                  const planRg = renopReguler[d] ?? planK;
+                  const planTb = renopTambahan[d] ?? Math.max(0, planK - planRg);
+                  const planRgTop = chartData.yk(planRg);
+                  const planW = chartData.bw * (hasActual ? 0.28 : 0.68);
+                  const planX = chartData.X(d) - chartData.bw * 0.34;
+                  const actualTop = chartData.yk(actual.total);
+                  const actualRgTop = chartData.yk(actual.rg);
+                  const actualBarX = chartData.X(d) + chartData.bw * 0.06;
+                  const actualBarW = chartData.bw * 0.28;
+                  const planRgHeight = Math.max(0, baseBottom - planRgTop);
+                  const planTbHeight = Math.max(0, planRgTop - planTop);
+                  const planPaxText = M.p[d] != null ? `${N(M.p[d])} penumpang · ` : '';
+
+                  return (
+                    <g key={`renop-bar-${d}`}>
+                      <title>
+                        {posko.dayShort(d)} {posko.dayDate(d).getFullYear()}: {planPaxText}
+                        Renop Perka {mainYear} {planK} KA ({planRg} Reguler
+                        {planTb > 0 ? ` + ${planTb} Tambahan` : ''})
+                        {hasActual ? ` · Realisasi ${actual.total} KA` : ''}
+                      </title>
+                      {planK > 0 && (
+                        <>
+                          <rect
+                            x={planX}
+                            y={planRgTop}
+                            width={planW}
+                            height={planRgHeight}
+                            rx={planTb > 0 ? 0 : 2.5}
+                            fill="url(#gb)"
+                            opacity="1"
+                            stroke="#ffffff"
+                            strokeWidth="0.6"
+                          />
+                          {planTb > 0 && (
+                            <rect
+                              x={planX}
+                              y={planTop}
+                              width={planW}
+                              height={planTbHeight}
+                              rx="2.5"
+                              fill="#4fb3f6"
+                              stroke="#ffffff"
+                              strokeWidth="0.6"
+                            />
+                          )}
+                          {planRgHeight >= 15 && (
+                            <text
+                              x={planX + planW / 2}
+                              y={planRgTop + 12}
+                              textAnchor="middle"
+                              fontSize="8.8"
+                              fontWeight="700"
+                              fill="#ffffff"
+                            >
+                              {planRg}
+                            </text>
+                          )}
+                          {planTb > 0 && (
+                            <text
+                              x={planX + planW / 2}
+                              y={planTbHeight >= 13 ? planTop + 10 : planTop - 3}
+                              textAnchor="middle"
+                              fontSize="8.5"
+                              fontWeight="800"
+                              fill="#0b2a5b"
+                            >
+                              {planTb}
+                            </text>
+                          )}
+                        </>
+                      )}
+                      {hasActual && (
+                        <>
+                          <rect
+                            x={actualBarX}
+                            y={actualRgTop}
+                            width={actualBarW}
+                            height={Math.max(0, baseBottom - actualRgTop)}
+                            fill="url(#gb)"
+                            opacity="1"
+                            stroke="#ffffff"
+                            strokeWidth="0.6"
+                          />
+                          {actual.tb > 0 && (
+                            <rect
+                              x={actualBarX}
+                              y={actualTop}
+                              width={actualBarW}
+                              height={Math.max(0, actualRgTop - actualTop)}
+                              rx="2.5"
+                              fill="#4fb3f6"
+                              stroke="#ffffff"
+                              strokeWidth="0.6"
+                            />
+                          )}
+                          <text
+                            x={actualBarX + actualBarW / 2}
+                            y={actualTop - 4}
+                            textAnchor="middle"
+                            fontSize="8.4"
+                            fontWeight="800"
+                            fill="#0b2a5b"
+                          >
+                            {actual.total}
+                          </text>
+                        </>
+                      )}
+                    </g>
+                  );
+                })}
+
+              {layers.bar && !chartData.hasRenopBars &&
                 M.k.map((k, d) => {
                   if (k <= 0) return null;
                   const rg = M.rg[d] ?? k;
@@ -1318,6 +1583,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   const hTb = Math.max(0, yRgTop - yTotTop);
                   const barX = chartData.X(d) - chartData.bw * 0.34;
                   const barW = chartData.bw * 0.68;
+                  const barCenter = barX + barW / 2;
                   const paxTxt =
                     M.p[d] != null ? `${N(M.p[d])} penumpang · ` : '';
 
@@ -1338,11 +1604,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             height={hRg}
                             rx={tb > 0 ? 0 : 2.5}
                             fill="url(#gb)"
-                            opacity="0.9"
+                            opacity="1"
+                            stroke="#ffffff"
+                            strokeWidth="0.6"
                           />
                           {hRg >= 15 && (
                             <text
-                              x={chartData.X(d)}
+                              x={barCenter}
                               y={yRgTop + 12}
                               textAnchor="middle"
                               fontSize="8.8"
@@ -1363,9 +1631,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             height={hTb}
                             rx="2.5"
                             fill="#4fb3f6"
+                            stroke="#ffffff"
+                            strokeWidth="0.6"
                           />
                           <text
-                            x={chartData.X(d)}
+                            x={barCenter}
                             y={hTb >= 13 ? yTotTop + 10 : yTotTop - 3}
                             textAnchor="middle"
                             fontSize="8.5"
@@ -1378,7 +1648,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )}
                       {rg > 0 && hRg < 15 && tb === 0 && (
                         <text
-                          x={chartData.X(d)}
+                          x={barCenter}
                           y={yRgTop - 4}
                           textAnchor="middle"
                           fontSize="8.8"
@@ -1443,21 +1713,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   />
                 ))}
 
-              {isNataru && layers.pred && chartData.predPath && (
+              {layers.pred && chartData.predPath && (
                 <path
                   d={chartData.predPath}
                   fill="none"
-                  stroke="#ff7a1a"
+                  stroke="#1749f5"
                   strokeWidth="2.5"
+                  strokeDasharray="7 5"
                   strokeLinecap="round"
                 />
               )}
 
-              {isNataru && layers.comp && chartData.compPath && (
+              {layers.comp && chartData.compPath && (
                 <path
                   d={chartData.compPath}
                   fill="none"
-                  stroke="#4fb3f6"
+                  stroke="#e6a700"
                   strokeWidth="2.6"
                   strokeLinecap="round"
                 />
@@ -1499,6 +1770,69 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </g>
               )}
 
+              {layers.pred &&
+                P.map((v, d) => {
+                  if (v == null) return null;
+                  const cy = chartData.y(v);
+                  const nextPrediction = d < P.length - 1 ? P[d + 1] : null;
+                  const nextY = nextPrediction != null ? chartData.y(nextPrediction) : null;
+                  const closeToNext = nextY != null && Math.abs(nextY - cy) < 15;
+                  const closeToActual = M.p[d] != null && Math.abs(chartData.y(M.p[d] as number) - cy) < 18;
+                  const isPeak = d === predictionPeakIndex;
+                  const dy = cy < chartData.T + 26 ? 14 : closeToActual ? -18 : closeToNext ? -15 : -8;
+                  return (
+                    <g key={`pred-pt-${d}`}>
+                      <circle
+                        cx={chartData.X(d)}
+                        cy={cy}
+                        r={isPeak ? 4 : 2.8}
+                        fill="#1749f5"
+                        stroke="#ffffff"
+                        strokeWidth="1.3"
+                      />
+                      <text
+                        x={chartData.X(d)}
+                        y={cy + dy}
+                        textAnchor="middle"
+                        fontSize={isPeak ? '10' : '8.2'}
+                        fontWeight="800"
+                        fill="#1749f5"
+                        stroke="#ffffff"
+                        strokeWidth="3.5"
+                        paintOrder="stroke"
+                      >
+                        {N(v)}
+                      </text>
+                    </g>
+                  );
+                })}
+
+              {layers.comp && chartData.po >= 0 && (
+                <g>
+                  <circle
+                    cx={chartData.X(chartData.po)}
+                    cy={chartData.y(O.p[chartData.po] as number)}
+                    r="4"
+                    fill="#e6a700"
+                    stroke="#ffffff"
+                    strokeWidth="1.4"
+                  />
+                  <text
+                    x={chartData.X(chartData.po)}
+                    y={chartData.y(O.p[chartData.po] as number) + 16}
+                    textAnchor="middle"
+                    fontSize="9.2"
+                    fontWeight="800"
+                    fill="#9a6b00"
+                    stroke="#ffffff"
+                    strokeWidth="3.5"
+                    paintOrder="stroke"
+                  >
+                    {N(O.p[chartData.po] as number)}
+                  </text>
+                </g>
+              )}
+
               {M.p.map((v, d) => {
                 if (v == null) return null;
                 const cy = chartData.y(v);
@@ -1507,7 +1841,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 const tooHigh = cy < chartData.T + 26;
                 const nearPrev =
                   prevY != null && Math.abs(cy - prevY) < 13 && d % 2 === 1;
-                const dy = tooHigh ? 14 : nearPrev ? -15 : -8;
+                const predictionY = P[d] != null ? chartData.y(P[d] as number) : null;
+                const overlapsPrediction = predictionY != null && Math.abs(predictionY - cy) < 18;
+                const dy = tooHigh ? 14 : overlapsPrediction ? 17 : nearPrev ? -15 : -8;
                 const isPeak = d === chartData.pm;
                 return (
                   <g key={`pt-${d}`}>

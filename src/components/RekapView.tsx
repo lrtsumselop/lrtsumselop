@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
-  buildCustomRangeSeries,
   buildDailyAnalysis,
   buildPeriodSummaries,
   buildSeries,
@@ -13,15 +12,16 @@ import {
   N,
   rangeStats,
   resolvePoskoConfig,
+  resolveStoredPoskoConfig,
   sumPassengers
 } from '../constants/initialData';
 import {
   createIncident,
   deleteDailyAndIncidents,
-  importDummySeasonData,
   removeIncident,
   resetAllTransactionalData,
   saveDailyRecord,
+  saveHistoricalDay,
   saveSettings
 } from '../services/firestoreService';
 import {
@@ -32,7 +32,9 @@ import {
   MainSettings,
   Station,
   TripData,
-  UserRole
+  UserRole,
+  PoskoConfig,
+  PoskoConfigMap
 } from '../types';
 
 interface RekapViewProps {
@@ -43,6 +45,9 @@ interface RekapViewProps {
   incidents: Incident[];
   history: HistoryMap;
   settings: MainSettings;
+  poskoConfig?: PoskoConfig;
+  poskoConfigs: PoskoConfigMap;
+  onSelectPosko: (id: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -82,6 +87,9 @@ export const RekapView: React.FC<RekapViewProps> = ({
   incidents,
   history,
   settings,
+  poskoConfig,
+  poskoConfigs,
+  onSelectPosko,
   onToast
 }) => {
   const canEdit = role === 'adm' || role === 'pet';
@@ -90,6 +98,10 @@ export const RekapView: React.FC<RekapViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [modal, setModal] = useState<ModalState>({ type: 'closed' });
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (poskoConfig && seasonYear !== poskoConfig.year) setSeasonYear(poskoConfig.year);
+  }, [poskoConfig, seasonYear]);
 
   const [decPreInput, setDecPreInput] = useState<string>(
     String(settings.decPrePosko ?? 0)
@@ -100,8 +112,8 @@ export const RekapView: React.FC<RekapViewProps> = ({
   }, [settings.decPrePosko]);
 
   const posko = useMemo(
-    () => resolvePoskoConfig(settings, seasonYear),
-    [settings, seasonYear]
+    () => poskoConfig?.year === seasonYear ? resolveStoredPoskoConfig(poskoConfig) : resolvePoskoConfig(settings, seasonYear),
+    [settings, seasonYear, poskoConfig]
   );
   const isNataru = posko.mode === 'nataru';
   const totalDays = posko.totalDays;
@@ -118,42 +130,37 @@ export const RekapView: React.FC<RekapViewProps> = ({
     bt: '',
     dt: ''
   });
+  const [historyPassengerInput, setHistoryPassengerInput] = useState('');
+  const [historyTripsInput, setHistoryTripsInput] = useState('');
+  const [historyCapacityInput, setHistoryCapacityInput] = useState('');
   const [incClass, setIncClass] = useState<string>('');
   const [incTime, setIncTime] = useState<string>('');
   const [incLoc, setIncLoc] = useState<string>('');
   const [incTrain, setIncTrain] = useState<string>('');
   const [incDesc, setIncDesc] = useState<string>('');
 
-  const hasHistYear = Boolean(history[String(seasonYear)]?.p);
-  const isHistoricalSeason = isNataru && seasonYear <= 2025 && hasHistYear;
+  const histKeySeason = posko.mode === 'lebaran' ? `lebaran_${seasonYear}` : String(seasonYear);
+  const hasHistYear = Boolean(history[histKeySeason]?.p);
+  const isHistoricalSeason = (isNataru || posko.mode === 'lebaran') && hasHistYear;
   const compYear = seasonYear - 1;
-  const effectiveDecPrePosko = isNataru
-    ? getEffectiveDecPrePosko(seasonYear, settings.decPrePosko ?? 0, hasHistYear)
-    : 0;
+  const effectiveDecPrePosko = getEffectiveDecPrePosko(
+    seasonYear,
+    settings.decPrePosko ?? 0,
+    hasHistYear
+  );
 
   const seasonSeries = useMemo(
-    () =>
-      isNataru
-        ? buildSeries(seasonYear, history, dailyMap, settings)
-        : buildCustomRangeSeries(posko.startDate, totalDays, dailyMap),
-    [isNataru, seasonYear, history, dailyMap, settings, posko.startDate, totalDays]
+    () => buildSeries(seasonYear, history, dailyMap, settings),
+    [seasonYear, history, dailyMap, settings]
   );
   const compSeries = useMemo(
-    () =>
-      isNataru
-        ? buildSeries(compYear, history, dailyMap, settings)
-        : {
-            p: Array(totalDays).fill(null) as (number | null)[],
-            k: [] as number[],
-            rg: [] as number[],
-            tb: [] as number[]
-          },
-    [isNataru, compYear, history, dailyMap, settings, totalDays]
+    () => buildSeries(compYear, history, dailyMap, settings),
+    [compYear, history, dailyMap, settings]
   );
 
-  const dailyAnalysis = useMemo(() => {
-    if (isNataru) {
-      return buildDailyAnalysis(
+  const dailyAnalysis = useMemo(
+    () =>
+      buildDailyAnalysis(
         seasonYear,
         seasonSeries.p,
         compSeries.p,
@@ -161,58 +168,22 @@ export const RekapView: React.FC<RekapViewProps> = ({
         posko.dayDate,
         totalDays,
         hasHistYear
-      );
-    }
-    let runPosko = 0;
-    return Array.from({ length: totalDays }, (_, d) => {
-      const pax = seasonSeries.p[d] ?? null;
-      let cumPosko: number | null = null;
-      if (pax != null) {
-        runPosko += pax;
-        cumPosko = runPosko;
-      }
-      let pctPrevDay: number | null = null;
-      if (pax != null && d > 0) {
-        const prev = seasonSeries.p[d - 1];
-        if (prev != null && prev > 0) {
-          pctPrevDay = ((pax - prev) / prev) * 100;
-        }
-      }
-      return {
-        d,
-        pax,
-        cumPosko,
-        cumMonth: null,
-        pctPrevDay,
-        pctCompYear: null
-      };
-    });
-  }, [
-    isNataru,
-    seasonYear,
-    seasonSeries.p,
-    compSeries.p,
-    effectiveDecPrePosko,
-    posko,
-    totalDays,
-    hasHistYear
-  ]);
+      ),
+    [
+      seasonYear,
+      seasonSeries.p,
+      compSeries.p,
+      effectiveDecPrePosko,
+      posko,
+      totalDays,
+      hasHistYear
+    ]
+  );
 
-  const periodSummaries = useMemo(() => {
-    if (isNataru) {
-      return buildPeriodSummaries(seasonSeries.p, effectiveDecPrePosko, posko);
-    }
-    return {
-      praNataru: rangeStats(seasonSeries.p, posko.period1.a, posko.period1.b),
-      nataru: rangeStats(seasonSeries.p, posko.period2.a, posko.period2.b),
-      pascaNataru: posko.period3
-        ? rangeStats(seasonSeries.p, posko.period3.a, posko.period3.b)
-        : null,
-      totalPosko: rangeStats(seasonSeries.p, 0, totalDays - 1),
-      decTotal: null,
-      janTotal: null
-    };
-  }, [isNataru, seasonSeries.p, effectiveDecPrePosko, posko, totalDays]);
+  const periodSummaries = useMemo(
+    () => buildPeriodSummaries(seasonSeries.p, effectiveDecPrePosko, posko),
+    [seasonSeries.p, effectiveDecPrePosko, posko]
+  );
 
   const periodLabelForDay = (d: number): string => {
     if (d <= posko.period1.b) return posko.period1.title;
@@ -295,6 +266,14 @@ export const RekapView: React.FC<RekapViewProps> = ({
 
   const openEditOrNew = (type: 'edit' | 'new', k?: string) => {
     const targetKey = k || dateKey(posko.dayDate(0));
+    if (isHistoricalSeason && type === 'edit') {
+      const dayIndex = rowsData.rows.find((row) => row.k === targetKey)?.d ?? 0;
+      setHistoryPassengerInput(seasonSeries.p[dayIndex] == null ? '' : String(seasonSeries.p[dayIndex]));
+      setHistoryTripsInput(String(seasonSeries.k[dayIndex] ?? 0));
+      setHistoryCapacityInput(String(seasonSeries.capacity[dayIndex] ?? 0));
+      setModal({ type: 'edit', dateKey: targetKey });
+      return;
+    }
     setFormDate(targetKey);
     const rec = dailyMap[targetKey];
     const pMap: Record<string, string> = {};
@@ -336,6 +315,18 @@ export const RekapView: React.FC<RekapViewProps> = ({
     }
     setSaving(true);
     try {
+      if (isHistoricalSeason && modal.type === 'edit') {
+        const dayIndex = rowsData.rows.find((row) => row.k === targetKey)?.d ?? -1;
+        if (dayIndex < 0) throw new Error('Tanggal historis tidak ditemukan.');
+        await saveHistoricalDay(histKeySeason, dayIndex, {
+          passengers: historyPassengerInput.trim() === '' ? null : Number(historyPassengerInput),
+          trips: Number(historyTripsInput),
+          capacity: Number(historyCapacityInput)
+        });
+        setModal({ type: 'closed' });
+        onToast('Data historis tersimpan');
+        return;
+      }
       const paxPayload: Record<string, number> = {};
       stations.forEach((st) => {
         const raw = formPassengers[st.id];
@@ -424,26 +415,10 @@ export const RekapView: React.FC<RekapViewProps> = ({
     }
   };
 
-  const handleImportDummy = async () => {
-    const targetYear = seasonYear >= 2026 ? seasonYear : 2026;
-    setSaving(true);
-    try {
-      await importDummySeasonData(targetYear, stations, settings, isAdmin);
-      if (seasonYear < 2026) setSeasonYear(2026);
-      onToast(
-        `Data dummy musim ${targetYear}/${targetYear + 1} berhasil diimpor`
-      );
-    } catch {
-      onToast('Gagal mengimpor data dummy');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleResetSeason = async () => {
     setSaving(true);
     try {
-      await resetAllTransactionalData(settings, isAdmin);
+      await resetAllTransactionalData();
       setModal({ type: 'closed' });
       onToast('Semua data berhasil dikosongkan');
     } catch {
@@ -1085,6 +1060,22 @@ export const RekapView: React.FC<RekapViewProps> = ({
     <section id="rkp">
       <div className="bar">
         <div className="bar-group">
+          <label htmlFor="rposko">Posko</label>
+          <select
+            id="rposko"
+            className="nataru-select"
+            value={poskoConfig?.id || '__legacy__'}
+            onChange={(event) => {
+              const chosen = poskoConfigs[event.target.value];
+              onSelectPosko(chosen?.id || '__legacy__');
+              if (chosen) setSeasonYear(chosen.year);
+            }}
+          >
+            <option value="__legacy__">Konfigurasi lama</option>
+            {Object.values(poskoConfigs).sort((a, b) => b.year - a.year || a.title.localeCompare(b.title)).map((config) => (
+              <option key={config.id} value={config.id}>{config.title} · {config.year}</option>
+            ))}
+          </select>
           {isNataru ? (
             <>
               <label htmlFor="rs">Musim</label>
@@ -1092,7 +1083,13 @@ export const RekapView: React.FC<RekapViewProps> = ({
                 id="rs"
                 className="nataru-select"
                 value={seasonYear}
-                onChange={(e) => setSeasonYear(Number(e.target.value))}
+                onChange={(e) => {
+                  const year = Number(e.target.value);
+                  const type = poskoConfig?.type || 'nataru';
+                  const next = Object.values(poskoConfigs).find((config) => config.type === type && config.year === year);
+                  setSeasonYear(year);
+                  onSelectPosko(next?.id || '__legacy__');
+                }}
               >
                 {seasonOptions.map((y) => (
                   <option key={y} value={y}>
@@ -1133,17 +1130,6 @@ export const RekapView: React.FC<RekapViewProps> = ({
               >
                 <span className="mi">add</span>Tambah Data
               </button>
-              {isNataru && (
-                <button
-                  type="button"
-                  className="btn sec"
-                  disabled={saving}
-                  title="Isi otomatis data contoh 32 hari dari pola spreadsheet"
-                  onClick={handleImportDummy}
-                >
-                  <span className="mi">upload_file</span>Import Dummy
-                </button>
-              )}
               <button
                 type="button"
                 className="btn s"
@@ -1151,7 +1137,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
                 title="Kosongkan seluruh total data inputan"
                 onClick={() => setModal({ type: 'resetSeason' })}
               >
-                <span className="mi">restart_alt</span>Reset Semua Data
+                <span className="mi">restart_alt</span>Reset Input Semua Tahun
               </button>
             </>
           )}
@@ -1432,7 +1418,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
               <th className="r">Tepat Datang</th>
               <th className="r">Gangguan</th>
               <th>Status</th>
-              {!isHistoricalSeason && <th className="r">Aksi</th>}
+              {(!isHistoricalSeason || isAdmin) && <th className="r">Aksi</th>}
             </tr>
           </thead>
           <tbody>
@@ -1508,7 +1494,20 @@ export const RekapView: React.FC<RekapViewProps> = ({
                     <td>
                       <span className={`bd ${row.sc}`}>{row.sl}</span>
                     </td>
-                    {!isHistoricalSeason && (
+                    {isHistoricalSeason ? (isAdmin && (
+                      <td className="r nw">
+                        <button
+                          type="button"
+                          className="ib"
+                          style={{ marginLeft: 0 }}
+                          title="Edit data historis"
+                          aria-label={`Edit data historis ${posko.dayShort(row.d)} ${row.dtObj.getFullYear()}`}
+                          onClick={() => openEditOrNew('edit', row.k)}
+                        >
+                          <span className="mi">edit</span>
+                        </button>
+                      </td>
+                    )) : (
                       <td className="r nw">
                         <div className="inline-flex items-center justify-end gap-1">
                           <button
@@ -1668,13 +1667,12 @@ export const RekapView: React.FC<RekapViewProps> = ({
           <div className="mb">
             {modal.type === 'resetSeason' && (
               <>
-                <h2>Reset Semua Data?</h2>
+                <h2>Reset semua input harian lintas tahun?</h2>
                 <p className="text-sm text-[#5c6f8c] mb-4">
-                  Seluruh data harian penumpang, perjalanan KA, catatan
-                  gangguan, basis penumpang 1–10 Desember, serta data histori
-                  2019–2025 akan dikosongkan ke 0 agar siap untuk input data
-                  asli. Master stasiun, klasifikasi, dan akun pengguna tetap
-                  aman.
+                  Seluruh data input harian penumpang, perjalanan KA, dan
+                  catatan gangguan akan dihapus untuk semua tahun. Data
+                  historis pembanding, pengaturan posko beserta Renop/Kapasitas,
+                  stasiun, klasifikasi, dan akun pengguna tetap tersimpan.
                 </p>
                 <div className="flex gap-2 justify-end">
                   <button
@@ -1929,7 +1927,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
               <>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h2 style={{ margin: 0 }}>
-                    {modal.type === 'new' ? 'Tambah' : 'Edit'} Data Harian
+                    {isHistoricalSeason ? 'Edit Data Historis' : `${modal.type === 'new' ? 'Tambah' : 'Edit'} Data Harian`}
                   </h2>
                   <button
                     type="button"
@@ -1965,6 +1963,25 @@ export const RekapView: React.FC<RekapViewProps> = ({
                   })()
                 )}
 
+                {isHistoricalSeason ? (
+                  <>
+                    <p className="text-sm text-[#526b8c]">Ubah nilai historis yang diimpor. Rincian penumpang per stasiun, ketepatan perjalanan, dan gangguan tidak tersedia sebagai data harian di workbook, jadi tidak dibuatkan nilai perkiraan.</p>
+                    <div className="g">
+                      <div>
+                        <label>Total penumpang</label>
+                        <input type="number" min="0" step="1" className="nataru-input" value={historyPassengerInput} onChange={(e) => setHistoryPassengerInput(e.target.value)} placeholder="Kosong jika tidak tersedia" />
+                      </div>
+                      <div>
+                        <label>Total perjalanan</label>
+                        <input type="number" min="0" step="1" className="nataru-input" value={historyTripsInput} onChange={(e) => setHistoryTripsInput(e.target.value)} />
+                      </div>
+                      <div>
+                        <label>Kapasitas tempat duduk</label>
+                        <input type="number" min="0" step="1" className="nataru-input" value={historyCapacityInput} onChange={(e) => setHistoryCapacityInput(e.target.value)} />
+                      </div>
+                    </div>
+                  </>
+                ) : <>
                 <h4>Penumpang per stasiun</h4>
                 <div className="g">
                   {stations.map((st) => (
@@ -2128,6 +2145,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
                     </button>
                   </>
                 )}
+                </>}
 
                 <div className="flex gap-2 mt-4 justify-end">
                   <button

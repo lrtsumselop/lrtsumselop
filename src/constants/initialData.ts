@@ -1,42 +1,22 @@
-import { DailyRecord, HistoryMap, MainSettings } from '../types';
+import { DailyRecord, HistoryMap, MainSettings, PlanMap, PoskoConfig } from '../types';
 
-export const INITIAL_HISTORY: HistoryMap = {
-  '2019': {
-    p: [8365,7001,6932,10202,12142,9962,10225,9836,11169,9898,11655,14225,14974,14893,18250,14563,13065,19191,21489,18819,24705,42858,22175,17034,18463,16408,7867,7418,6242,6287,6985,8823],
-    k: [74,74,74,74,74,74,78,74,74,74,74,72,74,74,74,74,74,74,74,74,88,88,88,88,88,88,88,88,88,88,88,88]
-  },
-  '2020': {
-    p: [1528,1964,2604,1503,1735,1874,2254,1684,2272,2863,2307,2191,2201,2426,2614,3167,3462,2657,3069,3152,4658,9293,7423,6385,3366,3096,2567,2470,2661,3672,4783,3161],
-    k: [42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,90,90,90,90,90,90,90,90,90,90,90]
-  },
-  '2021': {
-    p: [7620,8511,5783,5055,5758,5610,5316,7158,8526,6762,6211,6865,6373,5541,7197,9296,6658,6997,7400,7719,7708,15111,12443,6278,5703,5173,5368,5023,7014,8055,4474,5165],
-    k: [88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88,88]
-  },
-  '2022': {
-    p: [12583,10303,10010,9305,9940,8893,10777,13080,10546,10328,10765,11639,10701,14442,17576,14732,14176,14672,14605,14842,22254,33777,13181,10056,9701,8922,8811,10606,12837,8424,8362,8010],
-    k: [94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,104,94,94,94,94,94,94,94,94,94,94,94]
-  },
-  '2023': {
-    p: [11253,10701,12017,11606,11101,11588,14539,12916,11783,12615,11823,12582,14924,19356,19032,16709,14789,14703,13870,17260,26905,36659,14619,10157,9855,9916,9958,12700,8544,7988,8452,8526],
-    k: [94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,102,94,94,94,94,94,94,94,94,94,94]
-  },
-  '2024': {
-    p: [11791,11979,12014,14341,15203,14193,12184,11452,11714,11381,13201,15878,15825,14331,17366,13496,15407,17742,20180,16053,25291,34113,23238,14190,17044,15156,11000,9767,9505,9098,9947,11691],
-    k: [94,94,94,102,102,94,94,94,94,94,102,102,94,94,102,94,94,102,102,94,110,102,94,94,102,102,94,94,94,94,94,94]
-  },
-  '2025': {
-    p: [12411,15408,12808,13568,12102,11701,13034,12318,12558,13695,15052,20307,16355,15415,16078,15629,18316,19271,16374,17719,21687,37461,18705,17378,16787,11465,10823,10210,9710,9694,11376,12742],
-    k: [94,98,94,94,94,94,94,94,94,94,102,94,94,94,102,94,94,94,94,94,110,106,102,102,102,94,94,94,94,94,94,94]
-  },
-  'renop2026': {
-    k: [96,102,102,96,96,96,96,96,102,102,96,96,96,96,102,102,102,94,94,94,110,106,102,102,94,102,94,94,94,94,94,94]
-  }
-};
-
-export const DEFAULT_STATIONS = Array.from({ length: 13 }, (_, i) => ({
+export const DEFAULT_STATIONS = [
+  'Sta Bandara',
+  'Sta Asrama Haji',
+  'Sta Punti Kayu',
+  'Sta RSUD',
+  'Sta Garuda Dempo',
+  'Sta Demang',
+  'Sta Bumi Sriwijaya',
+  'Sta Dishub',
+  'Sta Cinde',
+  'Sta Ampera',
+  'Sta Polresta',
+  'Sta Jakabaring',
+  'Sta DJKA'
+].map((name, i) => ({
   id: `st_${i + 1}`,
-  name: `Stasiun ${i + 1}`,
+  name,
   order: i + 1
 }));
 
@@ -96,6 +76,18 @@ export const seasonDate = (y: number, d: number): Date => new Date(y, 11, 11 + d
 export const dateKey = (x: Date): string =>
   `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 
+/** Start offset from the saved H-17 anchor for a Lebaran display window. */
+export function getLebaranStartOffset(totalDays: number): number {
+  const days = Math.min(45, Math.max(7, Math.round(Number(totalDays) || 22)));
+  // The 22-day DJKA view starts at H-10. Longer custom windows extend back
+  // from H+17; the workbook's 34-day chart therefore starts at H-15.
+  return days <= 22 ? 7 : Math.max(0, 36 - days);
+}
+
+export function getLebaranStartLabel(totalDays: number): string {
+  return `H-${17 - getLebaranStartOffset(totalDays)}`;
+}
+
 export const dm = (y: number, d: number): string => {
   const x = seasonDate(y, d);
   return `${x.getDate()} ${BL[x.getMonth()]}`;
@@ -112,6 +104,14 @@ export interface SeriesResult {
   k: number[];
   rg: number[];
   tb: number[];
+  capacity: number[];
+}
+
+export function getHistorySeason(
+  key: string,
+  history: HistoryMap
+): HistoryMap[string] | undefined {
+  return history[key];
 }
 
 export interface NataruSeriesSpec {
@@ -158,12 +158,78 @@ export function buildSeries(
   dailyMap: Record<string, DailyRecord>,
   nataruSpec?: Partial<MainSettings>
 ): SeriesResult {
+  const mode = nataruSpec?.poskoMode || 'nataru';
   const p: (number | null)[] = [];
   const k: number[] = [];
   const rg: number[] = [];
   const tb: number[] = [];
-  const histY = history[String(y)];
+  const capacity: number[] = [];
 
+  if (mode === 'lebaran') {
+    const totalDays = Math.min(45, Math.max(7, Math.round(Number(nataruSpec?.customDays) || 22)));
+    const histKey = `lebaran_${y}`;
+    const histY = getHistorySeason(histKey, history);
+    const lebDate = resolveLebaranStartDate(y, nataruSpec || {});
+    // A history array with exactly the selected duration is already aligned to
+    // the displayed range (for example the Excel 34-day H-15…H+17 sheet).
+    // Longer legacy arrays retain their H-17-based offset convention.
+    const histOffset = histY?.p?.length === totalDays ? 0 : getLebaranStartOffset(totalDays);
+    for (let d = 0; d < totalDays; d++) {
+      // Actual input uses the configured calendar date. The H-17 offset only
+      // applies to legacy arrays that were stored on an H-17-based axis.
+      if (lebDate.configured) {
+        const actualDate = new Date(lebDate.date.getFullYear(), lebDate.date.getMonth(), lebDate.date.getDate() + d);
+        const actual = dailyMap[dateKey(actualDate)];
+        if (actual) {
+          const pax = sumPassengers(actual.passengers);
+          p.push(pax > 0 ? pax : null);
+          const rgVal = Number(actual.trip?.rg) || 0;
+          const tbVal = Number(actual.trip?.tb) || 0;
+          const totalTrip = Number(actual.trip?.total) || rgVal + tbVal;
+          k.push(totalTrip);
+          rg.push(rgVal || Math.max(0, totalTrip - tbVal));
+          tb.push(tbVal);
+          capacity.push(totalTrip * (nataruSpec?.seatsPerTrain || 332));
+          continue;
+        }
+      }
+      if (histY?.p) {
+        const hi = d + histOffset;
+        if (hi >= 0 && hi < histY.p.length) {
+          const kv = histY.k[hi] ?? 0;
+          p.push(histY.p[hi] ?? null);
+          k.push(kv);
+          rg.push(histY.rg?.[hi] ?? kv);
+          tb.push(histY.tb?.[hi] ?? 0);
+          capacity.push(
+            histY.capacity?.[hi] ?? kv * (histY.seatsPerTrain || nataruSpec?.seatsPerTrain || 332)
+          );
+        } else {
+          p.push(null);
+          k.push(0);
+          rg.push(0);
+          tb.push(0);
+          capacity.push(0);
+        }
+      } else {
+        p.push(null);
+        k.push(0);
+        rg.push(0);
+        tb.push(0);
+        capacity.push(0);
+      }
+    }
+    return { p, k, rg, tb, capacity };
+  }
+
+  if (mode === 'custom') {
+    const totalDays = Math.min(45, Math.max(7, Math.round(Number(nataruSpec?.customDays) || 14)));
+    const parsed = parseLocalDate(nataruSpec?.customStartDate || '', new Date(y, 5, 15));
+    const yearStartDt = new Date(y, parsed.getMonth(), parsed.getDate());
+    return buildCustomRangeSeries(yearStartDt, totalDays, dailyMap, nataruSpec?.seatsPerTrain);
+  }
+
+  const histY = getHistorySeason(String(y), history);
   const useCustom = nataruSpec && !isLegacyNataruFallback(nataruSpec);
   const totalDays = useCustom
     ? Math.min(45, Math.max(7, Math.round(Number(nataruSpec?.customDays) || 32)))
@@ -179,18 +245,22 @@ export function buildSeries(
     );
     const histIdx = calendarDayDiff(dt, baseDec11);
 
-    if (y <= 2025 && histY && histY.p) {
+    if (histY?.p) {
       if (histIdx >= 0 && histIdx < histY.p.length) {
         const kv = histY.k[histIdx] ?? 0;
         p.push(histY.p[histIdx] ?? null);
         k.push(kv);
-        rg.push(kv);
-        tb.push(0);
+        rg.push(histY.rg?.[histIdx] ?? kv);
+        tb.push(histY.tb?.[histIdx] ?? 0);
+        capacity.push(
+          histY.capacity?.[histIdx] ?? kv * (histY.seatsPerTrain || nataruSpec?.seatsPerTrain || 332)
+        );
       } else {
         p.push(null);
         k.push(0);
         rg.push(0);
         tb.push(0);
+        capacity.push(0);
       }
     } else {
       const kk = dateKey(dt);
@@ -202,6 +272,7 @@ export function buildSeries(
       const totalTrip = rec?.trip ? rec.trip.total || rgVal + tbVal : 0;
       if (totalTrip > 0) {
         k.push(totalTrip);
+        capacity.push(totalTrip * (nataruSpec?.seatsPerTrain || 332));
         if (rgVal > 0 || tbVal > 0) {
           rg.push(rgVal);
           tb.push(tbVal);
@@ -213,10 +284,11 @@ export function buildSeries(
         k.push(0);
         rg.push(0);
         tb.push(0);
+        capacity.push(0);
       }
     }
   }
-  return { p, k, rg, tb };
+  return { p, k, rg, tb, capacity };
 }
 
 export function buildPrediction(
@@ -224,15 +296,120 @@ export function buildPrediction(
   history: HistoryMap,
   dailyMap: Record<string, DailyRecord>,
   growthPct: number,
-  nataruSpec?: Partial<MainSettings>
+  nataruSpec?: Partial<MainSettings>,
+  plans: PlanMap = {}
 ): (number | null)[] {
+  const mode = nataruSpec?.poskoMode || 'nataru';
+  const f = 1 + growthPct / 100;
+
+  // Read any configured prediction series from Firestore for the selected season.
+  const histKey = mode === 'lebaran' ? `lebaran_${y}` : String(y);
+  const customPred =
+    plans[`${mode === 'nataru' ? 'nataru' : 'lebaran'}_${y}`]?.pred ??
+    getHistorySeason(histKey, history)?.pred;
+  if (customPred && customPred.length > 0) {
+    const totalDays = Math.min(45, Math.max(7, Math.round(Number(nataruSpec?.customDays) || (mode === 'nataru' ? 32 : 22))));
+    const offset = mode === 'lebaran' && customPred.length >= 35 && totalDays < 35 ? 7 : 0;
+    return customPred.slice(offset, offset + totalDays).map((v) => (v != null ? v : null));
+  }
+
+  if (mode === 'lebaran') {
+    const a = buildSeries(y - 1, history, dailyMap, nataruSpec).p;
+    if (nataruSpec?.dayOfWeekAlign) {
+      // Shift index to align day-of-week (e.g. Hijri shifts ~11 days, ~1-2 weekdays)
+      return a.map((_, d) => {
+        const ref = a[d] ?? null;
+        return ref != null ? ref * f : null;
+      });
+    }
+    return a.map((v) => (v != null ? v * f : null));
+  }
+
+  if (mode === 'custom') {
+    const a = buildSeries(y - 1, history, dailyMap, nataruSpec).p;
+    return a.map((v) => (v != null ? v * f : null));
+  }
+
   const a = buildSeries(y - 1, history, dailyMap, nataruSpec).p;
   const b = buildSeries(y - 2, history, dailyMap, nataruSpec).p;
-  const f = 1 + growthPct / 100;
   return a.map((_, d) => {
     const vals = [a[d], b[d]].filter((x): x is number => x != null);
     return vals.length ? (vals.reduce((s, x) => s + x, 0) / vals.length) * f : null;
   });
+}
+
+export function buildNormalBaseline(
+  mainYear: number,
+  posko: ResolvedPoskoConfig,
+  mainSeriesP: (number | null)[],
+  history: HistoryMap,
+  dailyMap: Record<string, DailyRecord>
+): RangeStat | null {
+  if (posko.mode === 'nataru') {
+    return rangeStats(mainSeriesP, posko.period1.a, posko.period1.b);
+  }
+  if (posko.mode === 'lebaran') {
+    if (!posko.dateConfigured && !history[`lebaran_${mainYear}`]?.p) return null;
+    const vals: (number | null)[] = [];
+    const histKey = `lebaran_${mainYear}`;
+    const histY = history[histKey];
+    if (histY?.p) {
+      const h1Index = posko.h1Date
+        ? calendarDayDiff(posko.h1Date, posko.startDate)
+        : 17 - getLebaranStartOffset(posko.totalDays);
+      const hasDisplayedRangeArray = histY.p.length === posko.totalDays;
+      for (let hOffset = -17; hOffset <= -11; hOffset++) {
+        const displayIndex = h1Index + hOffset;
+        if (hasDisplayedRangeArray && displayIndex >= 0 && displayIndex < posko.totalDays) {
+          vals.push(histY.p[displayIndex] ?? null);
+          continue;
+        }
+        if (!hasDisplayedRangeArray) {
+          vals.push(histY.p[hOffset + 17] ?? null);
+          continue;
+        }
+        const dt = new Date(posko.h1Date || posko.startDate);
+        dt.setDate(dt.getDate() + hOffset);
+        const rec = dailyMap[dateKey(dt)];
+        const pax = rec ? sumPassengers(rec.passengers) : 0;
+        vals.push(rec && pax > 0 ? pax : null);
+      }
+    } else {
+      const anchorOffset = getLebaranStartOffset(posko.totalDays);
+      const anchorDate = new Date(
+        posko.startDate.getFullYear(),
+        posko.startDate.getMonth(),
+        posko.startDate.getDate() - anchorOffset
+      );
+      for (let i = 0; i < 7; i++) {
+        const dt = new Date(
+          anchorDate.getFullYear(),
+          anchorDate.getMonth(),
+          anchorDate.getDate() + i
+        );
+        const rec = dailyMap[dateKey(dt)];
+        const pax = rec ? sumPassengers(rec.passengers) : 0;
+        vals.push(rec && pax > 0 ? pax : null);
+      }
+    }
+    return rangeStats(vals, 0, vals.length - 1);
+  }
+  const normalDays = Math.max(0, posko.normalDays || 0);
+  if (normalDays > 0) {
+    const vals: (number | null)[] = [];
+    for (let i = normalDays; i >= 1; i--) {
+      const dt = new Date(
+        posko.startDate.getFullYear(),
+        posko.startDate.getMonth(),
+        posko.startDate.getDate() - i
+      );
+      const rec = dailyMap[dateKey(dt)];
+      const pax = rec ? sumPassengers(rec.passengers) : 0;
+      vals.push(rec && pax > 0 ? pax : null);
+    }
+    return rangeStats(vals, 0, vals.length - 1);
+  }
+  return rangeStats(mainSeriesP, posko.period1.a, posko.period1.b);
 }
 
 export interface RangeStat {
@@ -334,28 +511,27 @@ export function buildDailyAnalysis(
   hasHistYear = true
 ): DailyAnalysisRow[] {
   let runPosko = 0;
-  let runDec = decPrePosko;
-  let runJan = 0;
+  let runMonth = decPrePosko;
+  let prevMonth: number | null = null;
   const days = totalDays ?? series.length;
   const getDt = dayDateFn || ((d: number) => seasonDate(year, d));
 
   return Array.from({ length: days }, (_, d) => {
     const pax = series[d] ?? null;
     const dt = getDt(d);
-    const isFirstSeasonMonth = dt.getMonth() === 11;
+    const curMonth = dt.getMonth();
+    if (prevMonth !== null && curMonth !== prevMonth) {
+      runMonth = 0;
+    }
+    prevMonth = curMonth;
     let cumPosko: number | null = null;
     let cumMonth: number | null = null;
 
     if (pax != null) {
       runPosko += pax;
       cumPosko = runPosko;
-      if (isFirstSeasonMonth) {
-        runDec += pax;
-        cumMonth = runDec;
-      } else {
-        runJan += pax;
-        cumMonth = runJan;
-      }
+      runMonth += pax;
+      cumMonth = runMonth;
     }
 
     let pctPrevDay: number | null = null;
@@ -466,13 +642,112 @@ export interface ResolvedPoskoConfig {
   totalDays: number;
   startDate: Date;
   endDate: Date;
+  h1Date?: Date;
+  dateConfigured: boolean;
   period1: PoskoPeriodDef;
   period2: PoskoPeriodDef;
   period3: PoskoPeriodDef | null;
+  normalDays: number;
+  normalLabel: string;
   dayDate: (d: number) => Date;
   dayShort: (d: number) => string;
   dayHLabel: (d: number) => string;
   hasHistoricalComparison: boolean;
+}
+
+/** Convert a saved, year-specific config into the date/phase model used by views. */
+export function resolveStoredPoskoConfig(config: PoskoConfig): ResolvedPoskoConfig {
+  const totalDays = Math.round(Number(config.durationDays));
+  const phaseDays = [config.phase1Days, config.phase2Days, config.phase3Days].map((n) => Math.max(0, Math.round(Number(n) || 0)));
+  if (totalDays < 7 || totalDays > 45 || phaseDays.reduce((sum, days) => sum + days, 0) !== totalDays) {
+    throw new Error('Konfigurasi posko tidak valid: durasi fase harus sama dengan durasi posko.');
+  }
+  const startDate = parseLocalDate(config.startDate, new Date(NaN));
+  if (Number.isNaN(startDate.getTime()) || dateKey(startDate) !== config.startDate) {
+    throw new Error('Konfigurasi posko tidak valid: tanggal mulai harus berformat YYYY-MM-DD.');
+  }
+  const h1Date = config.type === 'nataru'
+    ? new Date(config.year, 11, 31)
+    : config.anchorDate
+      ? parseLocalDate(config.anchorDate, new Date(NaN))
+      : undefined;
+  if (config.type === 'lebaran' && (!h1Date || Number.isNaN(h1Date.getTime()) || dateKey(h1Date) !== config.anchorDate)) {
+    throw new Error('Tanggal Hari H Lebaran harus diatur.');
+  }
+  if (h1Date && calendarDayDiff(h1Date, startDate) < 0) throw new Error('Tanggal H1 tidak boleh sebelum tanggal mulai posko.');
+  if (h1Date && calendarDayDiff(h1Date, startDate) >= totalDays) throw new Error('Tanggal H1 harus berada di dalam rentang posko.');
+  const dayDate = (index: number) => new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + index);
+  const endDate = dayDate(totalDays - 1);
+  if (dateKey(endDate) !== config.endDate) throw new Error('Tanggal akhir tidak sesuai dengan durasi posko.');
+  const phase1Days = phaseDays[0];
+  const phase2Days = phaseDays[1];
+  const phase3Days = phaseDays[2];
+  const phase1Label = config.phase1Label.trim() || 'Periode 1';
+  const phase2Label = config.phase2Label.trim() || 'Periode 2';
+  const phase3Label = config.phase3Label.trim() || 'Periode 3';
+  const titleText = config.title.trim() || `${config.type === 'nataru' ? 'Nataru' : config.type === 'lebaran' ? 'Lebaran' : 'Posko Reguler'} ${config.year}`;
+  const mode = config.type === 'regular' ? 'custom' : config.type;
+  const labelAt = (index: number) => {
+    if (!h1Date) return `Hari ${index + 1}`;
+    const h1Index = calendarDayDiff(h1Date, startDate);
+    if (index < h1Index) return `H-${h1Index - index}`;
+    if (index === h1Index) return 'H1';
+    if (index === h1Index + 1) return 'H2';
+    return `H+${index - h1Index - 1}`;
+  };
+  let phaseStart = 0;
+  const phases = phaseDays.map((days, index) => {
+    const phase = { days, start: phaseStart, label: [phase1Label, phase2Label, phase3Label][index] };
+    phaseStart += days;
+    return phase;
+  });
+  const phaseOne = phases[0];
+  const phaseTwo = phases[1];
+  const phaseThree = phases[2];
+  return {
+    mode,
+    title: `Infografis ${titleText}`,
+    shortName: titleText,
+    totalDays,
+    startDate,
+    endDate,
+    ...(h1Date ? { h1Date } : {}),
+    dateConfigured: true,
+    period1: { title: phaseOne.label, a: phaseOne.start, b: phaseOne.start + phaseOne.days - 1, color: '#38a3f5' },
+    period2: { title: phaseTwo.label, a: phaseTwo.start, b: phaseTwo.start + phaseTwo.days - 1, color: '#1d6fe0' },
+    period3: phaseThree.days > 0
+      ? { title: phaseThree.label, a: phaseThree.start, b: phaseThree.start + phaseThree.days - 1, color: '#0b5fd0' }
+      : null,
+    normalDays: mode === 'lebaran' ? 7 : 0,
+    normalLabel: mode === 'lebaran' ? 'H-17 s.d. H-11' : phase1Label,
+    dayDate,
+    dayShort: (index) => {
+      const date = dayDate(index);
+      return `${date.getDate()} ${BL[date.getMonth()]}`;
+    },
+    dayHLabel: labelAt,
+    hasHistoricalComparison: mode !== 'custom'
+  };
+}
+
+export function settingsForPoskoConfig(config: PoskoConfig, base: MainSettings): MainSettings {
+  const mode = config.type === 'regular' ? 'custom' : config.type;
+  const idKey = `${config.type}_${config.year}`;
+  return {
+    ...base,
+    poskoMode: mode,
+    poskoTitle: config.title,
+    customStartDate: config.startDate,
+    customDays: config.durationDays,
+    period1Label: config.phase1Label,
+    period1Days: config.phase1Days,
+    period2Label: config.phase2Label,
+    period2Days: config.phase2Days,
+    period3Label: config.phase3Label,
+    ...(mode === 'lebaran'
+      ? { periodRangeStartDates: { ...base.periodRangeStartDates, [idKey]: config.startDate } }
+      : {})
+  };
 }
 
 export function parseLocalDate(iso: string, fallback: Date): Date {
@@ -480,6 +755,26 @@ export function parseLocalDate(iso: string, fallback: Date): Date {
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   return Number.isNaN(dt.getTime()) ? fallback : dt;
+}
+
+function resolveLebaranStartDate(
+  year: number,
+  settings: Partial<MainSettings>
+): { date: Date; configured: boolean } {
+  const rangeStart = settings.periodRangeStartDates?.[`lebaran_${year}`] || '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rangeStart)) {
+    const date = parseLocalDate(rangeStart, new Date(year, 2, 11));
+    if (date.getFullYear() === year) return { date, configured: true };
+  }
+  const iso = settings.periodStartDates?.[`lebaran_${year}`] || '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const legacyH17 = parseLocalDate(iso, new Date(year, 2, 11));
+    if (legacyH17.getFullYear() === year) {
+      const offset = getLebaranStartOffset(Number(settings.customDays) || 22);
+      return { date: new Date(year, legacyH17.getMonth(), legacyH17.getDate() + offset), configured: true };
+    }
+  }
+  return { date: new Date(year, 2, 11), configured: false };
 }
 
 export function resolvePoskoConfig(
@@ -546,6 +841,7 @@ export function resolvePoskoConfig(
       totalDays,
       startDate,
       endDate,
+      dateConfigured: true,
       period1: {
         title: p1Label,
         a: 0,
@@ -567,6 +863,8 @@ export function resolvePoskoConfig(
               color: '#0b5fd0'
             }
           : null,
+      normalDays: 0,
+      normalLabel: p1Label,
       dayDate,
       dayShort: (d) => {
         const dt = dayDate(d);
@@ -587,8 +885,14 @@ export function resolvePoskoConfig(
     Math.max(7, Math.round(Number(settings.customDays) || (mode === 'lebaran' ? 22 : 14)))
   );
   const fallbackStart =
-    mode === 'lebaran' ? new Date(mainYear, 2, 21) : new Date(mainYear, 5, 15);
-  const startDate = parseLocalDate(settings.customStartDate || '', fallbackStart);
+    mode === 'lebaran' ? new Date(mainYear, 2, 11) : new Date(mainYear, 5, 15);
+  const lebaranStart = mode === 'lebaran'
+    ? resolveLebaranStartDate(mainYear, settings)
+    : undefined;
+  const parsedStart = parseLocalDate(settings.customStartDate || '', fallbackStart);
+  const startDate = lebaranStart
+    ? lebaranStart.date
+    : new Date(mainYear, parsedStart.getMonth(), parsedStart.getDate());
   const dayDate = (d: number) =>
     new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + d);
   const endDate = dayDate(totalDays - 1);
@@ -627,6 +931,8 @@ export function resolvePoskoConfig(
     mode === 'lebaran'
       ? customTitle || `Lebaran ${startDate.getFullYear()}`
       : customTitle || `Posko ${startDate.getFullYear()}`;
+  const normalDays = mode === 'lebaran' ? 7 : Math.max(0, Math.round(Number(settings.normalDays) || 0));
+  const normalLabel = mode === 'lebaran' ? 'H-17 s.d. H-11' : p1Label;
 
   return {
     mode,
@@ -635,6 +941,7 @@ export function resolvePoskoConfig(
     totalDays,
     startDate,
     endDate,
+    dateConfigured: lebaranStart?.configured ?? Boolean(settings.customStartDate),
     period1: {
       title: p1Label,
       a: 0,
@@ -656,31 +963,38 @@ export function resolvePoskoConfig(
             color: '#0b5fd0'
           }
         : null,
+    normalDays,
+    normalLabel,
     dayDate,
     dayShort: (d) => {
+      if (mode === 'lebaran' && !lebaranStart?.configured) return '—';
       const dt = dayDate(d);
       return `${dt.getDate()} ${BL[dt.getMonth()]}`;
     },
     dayHLabel: (d) => {
-      const hCenter = p1End;
+      const hCenter = mode === 'lebaran'
+        ? 17 - getLebaranStartOffset(totalDays)
+        : p1End;
       if (d < hCenter) return `H-${hCenter - d}`;
       if (d === hCenter) return 'H1';
       if (d === hCenter + 1) return 'H2';
       return `H+${d - (hCenter + 1)}`;
     },
-    hasHistoricalComparison: false
+    hasHistoricalComparison: true
   };
 }
 
 export function buildCustomRangeSeries(
   startDate: Date,
   totalDays: number,
-  dailyMap: Record<string, DailyRecord>
+  dailyMap: Record<string, DailyRecord>,
+  seatsPerTrain = 332
 ): SeriesResult {
   const p: (number | null)[] = [];
   const k: number[] = [];
   const rg: number[] = [];
   const tb: number[] = [];
+  const capacity: number[] = [];
 
   for (let d = 0; d < totalDays; d++) {
     const dt = new Date(
@@ -697,6 +1011,7 @@ export function buildCustomRangeSeries(
     const totalTrip = rec?.trip ? rec.trip.total || rgVal + tbVal : 0;
     if (totalTrip > 0) {
       k.push(totalTrip);
+      capacity.push(totalTrip * seatsPerTrain);
       if (rgVal > 0 || tbVal > 0) {
         rg.push(rgVal);
         tb.push(tbVal);
@@ -708,10 +1023,11 @@ export function buildCustomRangeSeries(
       k.push(0);
       rg.push(0);
       tb.push(0);
+      capacity.push(0);
     }
   }
 
-  return { p, k, rg, tb };
+  return { p, k, rg, tb, capacity };
 }
 
 export const ROLE_LABELS: Record<'adm' | 'pet' | 'pim', string> = {

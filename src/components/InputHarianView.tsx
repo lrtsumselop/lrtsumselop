@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   dateKey,
   HF,
-  resolvePoskoConfig
+  resolvePoskoConfig,
+  resolveStoredPoskoConfig
 } from '../constants/initialData';
 import {
   createIncident,
@@ -15,7 +16,8 @@ import {
   Incident,
   MainSettings,
   Station,
-  TripData
+  TripData,
+  PoskoConfig
 } from '../types';
 import { N } from '../constants/initialData';
 
@@ -25,6 +27,7 @@ interface InputHarianViewProps {
   dailyMap: Record<string, DailyRecord>;
   incidents: Incident[];
   settings: MainSettings;
+  poskoConfig?: PoskoConfig;
   onToast: (msg: string) => void;
 }
 
@@ -36,9 +39,13 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
   dailyMap,
   incidents,
   settings,
+  poskoConfig,
   onToast
 }) => {
-  const posko = useMemo(() => resolvePoskoConfig(settings, 2026), [settings]);
+  const posko = useMemo(
+    () => poskoConfig ? resolveStoredPoskoConfig(poskoConfig) : resolvePoskoConfig(settings, 2026),
+    [settings, poskoConfig]
+  );
 
   const defaultDate = useMemo(() => {
     const n = new Date();
@@ -118,7 +125,9 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
     const x = new Date(`${selectedDate}T00:00`);
     if (posko.mode === 'nataru') {
       const Y = x.getMonth() >= 6 ? x.getFullYear() : x.getFullYear() - 1;
-      const seasonPosko = resolvePoskoConfig(settings, Y);
+      const seasonPosko = poskoConfig?.type === 'nataru' && poskoConfig.year === Y
+        ? resolveStoredPoskoConfig(poskoConfig)
+        : resolvePoskoConfig(settings, Y);
       const d = Math.round(
         (Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) -
           Date.UTC(
@@ -144,7 +153,7 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
     return d >= 0 && d < posko.totalDays
       ? `${HF[x.getDay()]} · ${posko.dayHLabel(d)} · ${posko.shortName}`
       : `${HF[x.getDay()]} · Input tanggal di luar rentang ${posko.shortName}`;
-  }, [selectedDate, posko, settings]);
+  }, [selectedDate, posko, settings, poskoConfig]);
 
   const totalPassengers = useMemo(
     () =>
@@ -184,6 +193,7 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
     }
     setSaving(true);
     let savedCount = 0;
+    let savedTrips = false;
 
     try {
       const existing = dailyMap[selectedDate];
@@ -229,7 +239,10 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
             total: rg + tb
           };
           shouldWriteDaily = true;
-          if (hasAnyTrip) savedCount++;
+          if (hasAnyTrip) {
+            savedCount++;
+            savedTrips = true;
+          }
         }
       }
 
@@ -254,11 +267,12 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
         savedCount++;
       }
 
-      onToast(
-        savedCount > 0
+      const hasPassengerData = Object.keys(nextPax).length > 0;
+      onToast(savedTrips && !hasPassengerData
+        ? 'Perjalanan KA tersimpan. Penumpang belum diisi; buka tab Penumpang dan isi angka per stasiun agar garis penumpang tampil.'
+        : savedCount > 0
           ? 'Data harian tersimpan'
-          : 'Belum ada data yang diisi'
-      );
+          : 'Belum ada data yang diisi');
     } catch {
       onToast('Gagal menyimpan data harian');
     } finally {

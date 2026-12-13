@@ -1,41 +1,30 @@
-import React, { useEffect, useState } from 'react';
-import {
-  ROLE_LABELS,
-  isLegacyNataruFallback
-} from '../constants/initialData';
+import React, { useState } from 'react';
+import { ROLE_LABELS } from '../constants/initialData';
 import {
   addClassification,
   addStation,
   adminCreateUserAccount,
-  importDummySeasonData,
   removeClassification,
   removeStation,
   removeUserInvite,
   removeUserProfile,
   renameStation,
-  resetAllTransactionalData,
-  saveSettings,
   seedInitialData,
   updateUserRole
 } from '../services/firestoreService';
 import {
   Classification,
-  DailyRecord,
-  Incident,
   MainSettings,
-  PoskoMode,
   Station,
   UserInvite,
   UserProfile,
-  UserRole
+  UserRole,
 } from '../types';
 
 interface MasterDataViewProps {
   stations: Station[];
   classifications: Classification[];
   settings: MainSettings;
-  dailyMap: Record<string, DailyRecord>;
-  incidents: Incident[];
   users: UserProfile[];
   invites: UserInvite[];
   currentUid: string;
@@ -46,83 +35,11 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   stations,
   classifications,
   settings,
-  dailyMap,
-  incidents,
   users,
   invites,
   currentUid,
   onToast
 }) => {
-  const [growthPct, setGrowthPct] = useState<string>(
-    String(settings.growthPct)
-  );
-  const [seatsPerTrain, setSeatsPerTrain] = useState<string>(
-    String(settings.seatsPerTrain)
-  );
-  const [decPrePosko, setDecPrePosko] = useState<string>(
-    String(settings.decPrePosko ?? 0)
-  );
-
-  const getEffectiveFormDefaults = (s: MainSettings) => {
-    const mode = s.poskoMode || 'nataru';
-    if (mode === 'nataru' && isLegacyNataruFallback(s)) {
-      return {
-        mode,
-        poskoTitle: s.poskoTitle || '',
-        customStartDate: '2026-12-11',
-        customDays: '32',
-        period1Label: 'Periode Pra Nataru',
-        period2Label: 'Periode Nataru',
-        period3Label: 'Periode Pasca Nataru',
-        period1Days: '7',
-        period2Days: '18'
-      };
-    }
-    return {
-      mode,
-      poskoTitle: s.poskoTitle || '',
-      customStartDate:
-        s.customStartDate || (mode === 'nataru' ? '2026-12-11' : '2027-03-21'),
-      customDays: String(s.customDays ?? (mode === 'nataru' ? 32 : 22)),
-      period1Label:
-        s.period1Label ||
-        (mode === 'nataru' ? 'Periode Pra Nataru' : 'Periode Arus Mudik'),
-      period2Label:
-        s.period2Label ||
-        (mode === 'nataru' ? 'Periode Nataru' : 'Periode Arus Balik'),
-      period3Label:
-        s.period3Label ||
-        (mode === 'nataru' ? 'Periode Pasca Nataru' : 'Periode Pasca'),
-      period1Days: String(s.period1Days ?? (mode === 'nataru' ? 7 : 11)),
-      period2Days: String(s.period2Days ?? (mode === 'nataru' ? 18 : 11))
-    };
-  };
-
-  const initialForm = getEffectiveFormDefaults(settings);
-
-  // Multi-Posko profile state
-  const [poskoMode, setPoskoMode] = useState<PoskoMode>(initialForm.mode);
-  const [poskoTitle, setPoskoTitle] = useState<string>(initialForm.poskoTitle);
-  const [customStartDate, setCustomStartDate] = useState<string>(
-    initialForm.customStartDate
-  );
-  const [customDays, setCustomDays] = useState<string>(initialForm.customDays);
-  const [period1Label, setPeriod1Label] = useState<string>(
-    initialForm.period1Label
-  );
-  const [period2Label, setPeriod2Label] = useState<string>(
-    initialForm.period2Label
-  );
-  const [period3Label, setPeriod3Label] = useState<string>(
-    initialForm.period3Label
-  );
-  const [period1Days, setPeriod1Days] = useState<string>(
-    initialForm.period1Days
-  );
-  const [period2Days, setPeriod2Days] = useState<string>(
-    initialForm.period2Days
-  );
-
   const [newStation, setNewStation] = useState('');
   const [newClassification, setNewClassification] = useState('');
   const [editingStationId, setEditingStationId] = useState<string | null>(null);
@@ -132,108 +49,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
   const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('pet');
   const [userFormErr, setUserFormErr] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setGrowthPct(String(settings.growthPct));
-    setSeatsPerTrain(String(settings.seatsPerTrain));
-    setDecPrePosko(String(settings.decPrePosko ?? 0));
-    const next = getEffectiveFormDefaults(settings);
-    setPoskoMode(next.mode);
-    setPoskoTitle(next.poskoTitle);
-    setCustomStartDate(next.customStartDate);
-    setCustomDays(next.customDays);
-    setPeriod1Label(next.period1Label);
-    setPeriod2Label(next.period2Label);
-    setPeriod3Label(next.period3Label);
-    setPeriod1Days(next.period1Days);
-    setPeriod2Days(next.period2Days);
-  }, [settings]);
-
-  const buildNextSettings = (overrides?: Partial<MainSettings>): MainSettings => ({
-    growthPct: Number(growthPct) || 0,
-    seatsPerTrain: Math.max(1, Math.round(Number(seatsPerTrain) || 332)),
-    decPrePosko: Math.max(0, Math.round(Number(decPrePosko) || 0)),
-    dummySeeded: settings.dummySeeded ?? false,
-    poskoMode,
-    poskoTitle: poskoTitle.trim(),
-    customStartDate: customStartDate.trim(),
-    customDays: Math.min(45, Math.max(7, Math.round(Number(customDays) || 22))),
-    period1Label: period1Label.trim(),
-    period2Label: period2Label.trim(),
-    period3Label: period3Label.trim(),
-    period1Days: Math.min(30, Math.max(1, Math.round(Number(period1Days) || 11))),
-    period2Days: Math.min(35, Math.max(1, Math.round(Number(period2Days) || 11))),
-    ...overrides
-  });
-
-  const handleSaveSettings = async (overrides?: Partial<MainSettings>, toastMsg = 'Pengaturan disimpan') => {
-    setBusy(true);
-    try {
-      await saveSettings(buildNextSettings(overrides));
-      onToast(toastMsg);
-    } catch {
-      onToast('Gagal menyimpan pengaturan');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const applyNataruDefaultsToForm = () => {
-    setPoskoTitle('');
-    setCustomStartDate('2026-12-11');
-    setCustomDays('32');
-    setPeriod1Label('Periode Pra Nataru');
-    setPeriod2Label('Periode Nataru');
-    setPeriod3Label('Periode Pasca Nataru');
-    setPeriod1Days('7');
-    setPeriod2Days('18');
-  };
-
-  const handleSwitchMode = (nextMode: PoskoMode) => {
-    setPoskoMode(nextMode);
-    if (nextMode === 'nataru') {
-      if (settings.poskoMode === 'nataru' && !isLegacyNataruFallback(settings)) {
-        const cur = getEffectiveFormDefaults(settings);
-        setPoskoTitle(cur.poskoTitle);
-        setCustomStartDate(cur.customStartDate);
-        setCustomDays(cur.customDays);
-        setPeriod1Label(cur.period1Label);
-        setPeriod2Label(cur.period2Label);
-        setPeriod3Label(cur.period3Label);
-        setPeriod1Days(cur.period1Days);
-        setPeriod2Days(cur.period2Days);
-      } else {
-        applyNataruDefaultsToForm();
-      }
-    } else if (nextMode === 'lebaran') {
-      if (!poskoTitle.trim() || poskoTitle.includes('Posko Angkutan Reguler') || poskoTitle.includes('Nataru')) {
-        setPoskoTitle('Angkutan Lebaran 2027');
-      }
-      setPeriod1Label('Periode Arus Mudik');
-      setPeriod2Label('Periode Arus Balik');
-      setPeriod3Label('Periode Pasca Lebaran');
-      setCustomStartDate('2027-03-21');
-      setCustomDays('22');
-      setPeriod1Days('11');
-      setPeriod2Days('11');
-    } else if (nextMode === 'custom') {
-      if (!poskoTitle.trim() || poskoTitle.includes('Lebaran') || poskoTitle.includes('Nataru')) {
-        setPoskoTitle('Posko Angkutan Reguler');
-      }
-      setPeriod1Label('Periode Awal');
-      setPeriod2Label('Periode Puncak');
-      setPeriod3Label('Periode Penutupan');
-      if (!customStartDate || customStartDate === '2026-12-11' || customStartDate === '2027-03-21') {
-        setCustomStartDate('2027-06-15');
-      }
-      setCustomDays('14');
-      setPeriod1Days('5');
-      setPeriod2Days('6');
-    }
-  };
-
   const handleAddStation = async () => {
     const trimmed = newStation.trim();
     if (!trimmed) return;
@@ -291,7 +107,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
     setBusy(true);
     try {
       await seedInitialData(true);
-      onToast('Data awal master & histori disinkronkan ke Firestore');
+      onToast('Master stasiun dan klasifikasi disinkronkan ke Firestore');
     } catch {
       onToast('Gagal menyinkronkan data awal');
     } finally {
@@ -355,258 +171,6 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
   return (
     <section id="mst">
-      <div className="box">
-        <h2>
-          <span className="mi">event_note</span>Profil Posko Aktif (Multi-Posko)
-        </h2>
-        <p style={{ fontSize: 12.5, color: 'var(--mut)', marginTop: -4, marginBottom: 12 }}>
-          Sistem mendukung berbagai musim operasional kereta api sepanjang tahun tanpa menghapus data historis maupun data harian yang tersimpan.
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 mb-4">
-          {(
-            [
-              {
-                id: 'nataru' as const,
-                title: 'Natal & Tahun Baru (Nataru)',
-                desc: 'Default 32 hari (11 Des s.d. 11 Jan, dapat diubah) · Histori 2019–2025 & proyeksi'
-              },
-              {
-                id: 'lebaran' as const,
-                title: 'Angkutan Lebaran (Idulfitri)',
-                desc: 'Arus Mudik & Arus Balik · Rentang tanggal & durasi posko fleksibel'
-              },
-              {
-                id: 'custom' as const,
-                title: 'Posko Kustom / Reguler',
-                desc: 'Libur panjang, event khusus, atau monitoring posko 7–45 hari'
-              }
-            ]
-          ).map((opt) => {
-            const active = poskoMode === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleSwitchMode(opt.id)}
-                className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#eaf3fe] border-[#1565d8] ring-2 ring-[#1565d8]/20'
-                    : 'bg-white border-[#cfe0f5] hover:bg-[#f7faff]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[13px] font-extrabold text-[#0b2a5b]">
-                    {opt.title}
-                  </span>
-                  {active && (
-                    <span
-                      className="mi text-[#1565d8]"
-                      style={{ fontSize: 18 }}
-                    >
-                      check_circle
-                    </span>
-                  )}
-                </div>
-                <div className="text-[11.5px] text-[#5c6f8c] leading-snug">
-                  {opt.desc}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-[#f7faff] border border-[#dce8f8] mb-3 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="field-label">
-                Judul Posko / Infografis{' '}
-                {poskoMode === 'nataru' ? '(Opsional)' : ''}
-              </label>
-              <input
-                type="text"
-                className="nataru-input"
-                placeholder={
-                  poskoMode === 'nataru'
-                    ? 'Otomatis: Angkutan Natal & Tahun Baru'
-                    : 'mis. Angkutan Lebaran 2027'
-                }
-                value={poskoTitle}
-                onChange={(e) => setPoskoTitle(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Tanggal Mulai Posko</label>
-              <input
-                type="date"
-                className="nataru-input"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Total Durasi (7–45 Hari)</label>
-              <input
-                type="number"
-                min={7}
-                max={45}
-                className="nataru-input"
-                value={customDays}
-                onChange={(e) => setCustomDays(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div>
-              <label className="field-label">Label Sub-Periode 1</label>
-              <input
-                type="text"
-                className="nataru-input"
-                value={period1Label}
-                onChange={(e) => setPeriod1Label(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Durasi Periode 1 (Hari)</label>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                className="nataru-input"
-                value={period1Days}
-                onChange={(e) => setPeriod1Days(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Label Sub-Periode 2</label>
-              <input
-                type="text"
-                className="nataru-input"
-                value={period2Label}
-                onChange={(e) => setPeriod2Label(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Durasi Periode 2 (Hari)</label>
-              <input
-                type="number"
-                min={1}
-                max={35}
-                className="nataru-input"
-                value={period2Days}
-                onChange={(e) => setPeriod2Days(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="field-label">Label Sisa / Periode 3</label>
-              <input
-                type="text"
-                className="nataru-input"
-                value={period3Label}
-                onChange={(e) => setPeriod3Label(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {poskoMode === 'nataru' && (
-            <p className="text-[11.5px] text-[#5c6f8c] m-0">
-              Mode Nataru tetap menjaga perbandingan historis 2019–2025 &amp; proyeksi otomatis sesuai tanggal kalender yang dipilih.
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {poskoMode === 'nataru' && (
-            <button
-              type="button"
-              className="btn sec"
-              disabled={busy}
-              onClick={() => {
-                applyNataruDefaultsToForm();
-                handleSaveSettings(
-                  {
-                    poskoMode: 'nataru',
-                    poskoTitle: '',
-                    customStartDate: '2026-12-11',
-                    customDays: 32,
-                    period1Label: 'Periode Pra Nataru',
-                    period2Label: 'Periode Nataru',
-                    period3Label: 'Periode Pasca Nataru',
-                    period1Days: 7,
-                    period2Days: 18
-                  },
-                  'Nataru dikembalikan ke standar 32 hari (11 Des–11 Jan)'
-                );
-              }}
-            >
-              <span className="mi">restart_alt</span>Standar 32 Hari (11 Des–11 Jan)
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() =>
-              handleSaveSettings(undefined, 'Profil Posko aktif disimpan')
-            }
-          >
-            <span className="mi">save</span>Simpan Profil Posko
-          </button>
-        </div>
-      </div>
-
-      <div className="box">
-        <h2>
-          <span className="mi">tune</span>Pengaturan Prediksi &amp; Basis Bulanan
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-          <div>
-            <label className="field-label">Faktor kenaikan (%)</label>
-            <input
-              type="number"
-              step="0.5"
-              className="nataru-input"
-              value={growthPct}
-              onChange={(e) => setGrowthPct(e.target.value)}
-              onBlur={() => handleSaveSettings(undefined, 'Pengaturan prediksi disimpan')}
-            />
-          </div>
-          <div>
-            <label className="field-label">Kursi per KA</label>
-            <input
-              type="number"
-              min={1}
-              className="nataru-input"
-              value={seatsPerTrain}
-              onChange={(e) => setSeatsPerTrain(e.target.value)}
-              onBlur={() => handleSaveSettings(undefined, 'Pengaturan prediksi disimpan')}
-            />
-          </div>
-          <div>
-            <label className="field-label">Penumpang 1–10 Des (Pra-Posko)</label>
-            <input
-              type="number"
-              min={0}
-              className="nataru-input"
-              value={decPrePosko}
-              onChange={(e) => setDecPrePosko(e.target.value)}
-              onBlur={() => handleSaveSettings(undefined, 'Pengaturan prediksi disimpan')}
-            />
-          </div>
-          <div>
-            <button
-              type="button"
-              className="btn w-full justify-center"
-              disabled={busy}
-              onClick={() => handleSaveSettings(undefined, 'Pengaturan prediksi disimpan')}
-            >
-              <span className="mi">save</span>Simpan Pengaturan
-            </button>
-          </div>
-        </div>
-      </div>
-
       <div className="box">
         <h2>
           <span className="mi">location_city</span>Master Stasiun
@@ -978,86 +542,12 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               disabled={busy}
               onClick={handleSeedDefaults}
             >
-              <span className="mi">cloud_sync</span>Isi Ulang Master &amp; Histori
-            </button>
-            <button
-              type="button"
-              className="btn sec"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await importDummySeasonData(2026, stations, settings, true);
-                  onToast('Data dummy Posko 2026/2027 berhasil diimpor');
-                } catch {
-                  onToast('Gagal mengimpor data dummy');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <span className="mi">upload_file</span>Import Dummy 2026/2027
-            </button>
-            <button
-              type="button"
-              className="btn s"
-              disabled={busy}
-              onClick={() => setConfirmReset(true)}
-            >
-              <span className="mi">restart_alt</span>Reset Semua Data
+              <span className="mi">cloud_sync</span>Isi Ulang Master
             </button>
           </div>
         </div>
       </div>
 
-      {confirmReset && (
-        <div
-          className="md"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmReset(false);
-          }}
-        >
-          <div className="mb">
-            <h2>Reset Semua Data?</h2>
-            <p className="text-sm text-[#5c6f8c] mb-4">
-              Semua data harian penumpang, perjalanan KA, seluruh catatan
-              gangguan, angka penumpang 1–10 Desember, serta data histori
-              2019–2025 akan dikosongkan ke 0. Master stasiun, klasifikasi,
-              pengaturan posko, dan akun user tetap aman (histori dapat diisi
-              ulang kapan saja lewat tombol Isi Ulang Master &amp; Histori).
-            </p>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                className="btn sec"
-                onClick={() => setConfirmReset(false)}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{ background: 'var(--dn)' }}
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await resetAllTransactionalData(settings, true);
-                    setConfirmReset(false);
-                    onToast('Semua data berhasil direset');
-                  } catch {
-                    onToast('Gagal mereset data');
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <span className="mi">delete_sweep</span>Ya, Kosongkan Semua
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 };
