@@ -31,6 +31,7 @@ import {
   subscribeStations,
   subscribeUserInvites,
   subscribeUsers,
+  saveSettings,
   waitForBootstrap
 } from './services/firestoreService';
 import {
@@ -93,6 +94,20 @@ export default function App() {
       setToastMsg('');
     }, 2200);
   }, []);
+
+  const activatePosko = useCallback((id: string) => {
+    if (profile?.role !== 'adm') {
+      showToast('Pengaktifan Posko hanya dapat dilakukan Admin melalui Konfigurasi Posko.');
+      return;
+    }
+    const validPoskoId = /^(nataru|lebaran)_\d{4}$|^regular_\d{4}_[a-zA-Z0-9_-]{3,40}$/.test(id);
+    const activePoskoId = validPoskoId ? id : '';
+    setSelectedPoskoId(activePoskoId || '__legacy__');
+    setSettings((current) => ({ ...current, activePoskoId }));
+    void saveSettings({ ...settings, activePoskoId }).catch((error) => {
+      showToast(error instanceof Error ? error.message : 'Gagal menyimpan Posko aktif.');
+    });
+  }, [profile?.role, poskoConfigs, settings, showToast]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async () => {
@@ -192,19 +207,31 @@ export default function App() {
   }, [authReady, firebaseUser, profile]);
 
   useEffect(() => {
-    if (!poskoConfigsLoaded) return;
+    if (!poskoConfigsLoaded || !settingsLoaded) return;
+    const savedActiveId = settings.activePoskoId || '';
+    if (savedActiveId && poskoConfigs[savedActiveId]) {
+      if (selectedPoskoId !== savedActiveId) setSelectedPoskoId(savedActiveId);
+      return;
+    }
     if (selectedPoskoId === '__legacy__') return;
-    if (selectedPoskoId && poskoConfigs[selectedPoskoId]) return;
+    if (selectedPoskoId && poskoConfigs[selectedPoskoId]) {
+      if ((!savedActiveId || !poskoConfigs[savedActiveId]) && profile?.role === 'adm') activatePosko(selectedPoskoId);
+      return;
+    }
     const preferredType = settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru';
     const preferred = poskoConfigs[`${preferredType}_2026`];
     if (preferred) {
-      setSelectedPoskoId(preferred.id);
+      if (profile?.role === 'adm') activatePosko(preferred.id);
+      else setSelectedPoskoId(preferred.id);
       return;
     }
     const first = Object.values(poskoConfigs).sort((a, b) => b.year - a.year)[0];
-    if (first) setSelectedPoskoId(first.id);
+    if (first) {
+      if (profile?.role === 'adm') activatePosko(first.id);
+      else setSelectedPoskoId(first.id);
+    }
     else if (selectedPoskoId) setSelectedPoskoId('__legacy__');
-  }, [poskoConfigs, poskoConfigsLoaded, selectedPoskoId, settings.poskoMode]);
+  }, [poskoConfigs, poskoConfigsLoaded, selectedPoskoId, settingsLoaded, settings.activePoskoId, settings.poskoMode, profile?.role, activatePosko]);
 
   useEffect(() => {
     if (!selectedPoskoId) return;
@@ -460,9 +487,6 @@ export default function App() {
             <DashboardView
               history={history}
               plans={viewPlans}
-              poskoConfigs={poskoConfigs}
-              selectedPoskoId={selectedPoskoId}
-              onSelectPosko={setSelectedPoskoId}
               poskoConfig={activePoskoConfig}
               dailyMap={dailyMap}
               incidents={incidents}
@@ -481,8 +505,6 @@ export default function App() {
               history={history}
               settings={viewSettings}
               poskoConfig={activePoskoConfig}
-              poskoConfigs={poskoConfigs}
-              onSelectPosko={setSelectedPoskoId}
               onToast={showToast}
             />
           )}
@@ -514,9 +536,10 @@ export default function App() {
           {activeView === 'cfg' && isAdmin && (
             <MultiPoskoConfigView
               configs={poskoConfigs}
+              selectedPoskoId={selectedPoskoId}
               legacyPlans={{ ...legacyRenopPlans, ...plans }}
               settings={settings}
-              onSelectPosko={setSelectedPoskoId}
+              onSelectPosko={activatePosko}
               onToast={showToast}
             />
           )}

@@ -538,6 +538,7 @@ export function subscribeSettings(
         decPrePosko: Number(data.decPrePosko ?? 0),
         dummySeeded: Boolean(data.dummySeeded ?? false),
         poskoMode: (data.poskoMode as PoskoMode) || 'nataru',
+        activePoskoId: typeof data.activePoskoId === 'string' ? data.activePoskoId : '',
         poskoTitle: String(data.poskoTitle || ''),
         customStartDate: String(data.customStartDate || ''),
         periodStartDates: data.periodStartDates && typeof data.periodStartDates === 'object'
@@ -690,6 +691,40 @@ export async function saveHistoricalDay(
     }, { merge: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveHistoricalSeasons(
+  seasons: Array<{ id: string; p: (number | null)[]; k: number[]; capacity: number[]; seatsPerTrain?: number }>
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Pengguna belum login.');
+  if (!seasons.length || seasons.length > 100) throw new Error('Jumlah tahun impor tidak valid.');
+  const batch = writeBatch(db);
+  seasons.forEach((season) => {
+    const validId = /^\d{4}$/.test(season.id) || /^lebaran_\d{4}$/.test(season.id);
+    const length = season.p.length;
+    if (!validId || length < 7 || length > 45 || season.k.length !== length || season.capacity.length !== length || typeof season.p[0] !== 'number') {
+      throw new Error(`Data historis ${season.id} tidak valid atau tidak sejajar.`);
+    }
+    if (season.p.some((value) => value != null && (!Number.isFinite(value) || value < 0)) ||
+      season.k.some((value) => !Number.isFinite(value) || value < 0) ||
+      season.capacity.some((value) => !Number.isFinite(value) || value < 0)) {
+      throw new Error(`Angka historis ${season.id} harus nol atau lebih.`);
+    }
+    batch.set(doc(db, 'history', season.id), {
+      p: season.p,
+      k: season.k,
+      capacity: season.capacity,
+      seatsPerTrain: Math.max(1, Math.min(5000, Math.round(Number(season.seatsPerTrain) || 332))),
+      updatedBy: uid,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  });
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'history (import Excel)');
   }
 }
 
@@ -1072,6 +1107,7 @@ function buildSettingsPayload(settings: MainSettings): Record<string, unknown> {
     updatedAt: serverTimestamp()
   };
   if (settings.poskoMode) payload.poskoMode = settings.poskoMode;
+  if (settings.activePoskoId != null) payload.activePoskoId = String(settings.activePoskoId).slice(0, 60);
   if (settings.poskoTitle != null) payload.poskoTitle = String(settings.poskoTitle).slice(0, 80);
   if (settings.customStartDate != null) {
     const sd = String(settings.customStartDate).trim();

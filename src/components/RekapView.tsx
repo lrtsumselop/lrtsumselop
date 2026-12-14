@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   buildDailyAnalysis,
@@ -22,8 +22,10 @@ import {
   resetAllTransactionalData,
   saveDailyRecord,
   saveHistoricalDay,
+  saveHistoricalSeasons,
   saveSettings
 } from '../services/firestoreService';
+import { HistoricalImportItem, parseHistoricalWorkbooks } from '../utils/importHistoricalWorkbooks';
 import {
   Classification,
   DailyRecord,
@@ -33,8 +35,7 @@ import {
   Station,
   TripData,
   UserRole,
-  PoskoConfig,
-  PoskoConfigMap
+  PoskoConfig
 } from '../types';
 
 interface RekapViewProps {
@@ -46,8 +47,6 @@ interface RekapViewProps {
   history: HistoryMap;
   settings: MainSettings;
   poskoConfig?: PoskoConfig;
-  poskoConfigs: PoskoConfigMap;
-  onSelectPosko: (id: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -88,8 +87,6 @@ export const RekapView: React.FC<RekapViewProps> = ({
   history,
   settings,
   poskoConfig,
-  poskoConfigs,
-  onSelectPosko,
   onToast
 }) => {
   const canEdit = role === 'adm' || role === 'pet';
@@ -98,10 +95,13 @@ export const RekapView: React.FC<RekapViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [modal, setModal] = useState<ModalState>({ type: 'closed' });
   const [saving, setSaving] = useState(false);
+  const [importPreview, setImportPreview] = useState<HistoricalImportItem[] | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (poskoConfig && seasonYear !== poskoConfig.year) setSeasonYear(poskoConfig.year);
-  }, [poskoConfig, seasonYear]);
+    if (poskoConfig) setSeasonYear(poskoConfig.year);
+  }, [poskoConfig?.id, poskoConfig?.year]);
 
   const [decPreInput, setDecPreInput] = useState<string>(
     String(settings.decPrePosko ?? 0)
@@ -315,18 +315,6 @@ export const RekapView: React.FC<RekapViewProps> = ({
     }
     setSaving(true);
     try {
-      if (isHistoricalSeason && modal.type === 'edit') {
-        const dayIndex = rowsData.rows.find((row) => row.k === targetKey)?.d ?? -1;
-        if (dayIndex < 0) throw new Error('Tanggal historis tidak ditemukan.');
-        await saveHistoricalDay(histKeySeason, dayIndex, {
-          passengers: historyPassengerInput.trim() === '' ? null : Number(historyPassengerInput),
-          trips: Number(historyTripsInput),
-          capacity: Number(historyCapacityInput)
-        });
-        setModal({ type: 'closed' });
-        onToast('Data historis tersimpan');
-        return;
-      }
       const paxPayload: Record<string, number> = {};
       stations.forEach((st) => {
         const raw = formPassengers[st.id];
@@ -334,6 +322,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
           paxPayload[st.id] = Math.max(0, Math.round(Number(raw) || 0));
         }
       });
+      const hasStationPax = Object.keys(paxPayload).length > 0;
 
       const rg = Math.max(0, Math.round(Number(formTrip.rg) || 0));
       const tb = Math.max(0, Math.round(Number(formTrip.tb) || 0));
@@ -345,14 +334,72 @@ export const RekapView: React.FC<RekapViewProps> = ({
         dt: Math.max(0, Math.round(Number(formTrip.dt) || 0)),
         total: rg + tb
       };
+      const hasTripDetail =
+        tripPayload.sa > 0 ||
+        tripPayload.rg > 0 ||
+        tripPayload.tb > 0 ||
+        tripPayload.bt > 0 ||
+        tripPayload.dt > 0;
+
+      if (isHistoricalSeason && modal.type === 'edit') {
+        const dayIndex = rowsData.rows.find((row) => row.k === targetKey)?.d ?? -1;
+        if (dayIndex < 0) throw new Error('Tanggal historis tidak ditemukan.');
+        const finalPax = hasStationPax
+          ? Object.values(paxPayload).reduce((a, b) => a + b, 0)
+          : historyPassengerInput.trim() === ''
+          ? null
+          : Number(historyPassengerInput);
+        await saveHistoricalDay(histKeySeason, dayIndex, {
+          passengers: finalPax,
+          trips: Number(historyTripsInput),
+          capacity: Number(historyCapacityInput)
+        });
+        if (hasStationPax || hasTripDetail) {
+          await saveDailyRecord(targetKey, paxPayload, tripPayload);
+        }
+        setModal({ type: 'closed' });
+        onToast('Data historis tersimpan');
+        return;
+      }
 
       await saveDailyRecord(targetKey, paxPayload, tripPayload);
       setModal({ type: 'closed' });
       onToast('Data tersimpan');
-    } catch {
-      onToast('Gagal menyimpan data');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Gagal menyimpan data');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleHistoricalWorkbookSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!files.length) return;
+    setImporting(true);
+    try {
+      const parsed = await parseHistoricalWorkbooks(files);
+      setImportPreview(parsed);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Workbook tidak dapat dibaca.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleSaveHistoricalImport = async () => {
+    if (!importPreview?.length) return;
+    setImporting(true);
+    try {
+      await saveHistoricalSeasons(importPreview.map(({ id, p, k, capacity, seatsPerTrain }) => ({
+        id, p, k, capacity, seatsPerTrain
+      })));
+      onToast(`Berhasil mengimpor ${importPreview.length} tahun historis.`);
+      setImportPreview(null);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Gagal mengimpor data historis.');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -1060,50 +1107,23 @@ export const RekapView: React.FC<RekapViewProps> = ({
     <section id="rkp">
       <div className="bar">
         <div className="bar-group">
-          <label htmlFor="rposko">Posko</label>
+          <span className="tg" style={{ fontSize: 12, padding: '5px 10px' }}>Posko aktif · {posko.shortName}</span>
+          <label htmlFor="rs">{isNataru ? 'Musim' : 'Tahun'}</label>
           <select
-            id="rposko"
+            id="rs"
             className="nataru-select"
-            value={poskoConfig?.id || '__legacy__'}
-            onChange={(event) => {
-              const chosen = poskoConfigs[event.target.value];
-              onSelectPosko(chosen?.id || '__legacy__');
-              if (chosen) setSeasonYear(chosen.year);
-            }}
+            value={seasonYear}
+            onChange={(e) => setSeasonYear(Number(e.target.value))}
           >
-            <option value="__legacy__">Konfigurasi lama</option>
-            {Object.values(poskoConfigs).sort((a, b) => b.year - a.year || a.title.localeCompare(b.title)).map((config) => (
-              <option key={config.id} value={config.id}>{config.title} · {config.year}</option>
+            {seasonOptions.map((y) => (
+              <option key={y} value={y}>
+                {isNataru ? `${y}/${y + 1}` : y}{' '}
+                {y <= 2025 && (isNataru || posko.mode === 'lebaran')
+                  ? '(Histori)'
+                  : ''}
+              </option>
             ))}
           </select>
-          {isNataru ? (
-            <>
-              <label htmlFor="rs">Musim</label>
-              <select
-                id="rs"
-                className="nataru-select"
-                value={seasonYear}
-                onChange={(e) => {
-                  const year = Number(e.target.value);
-                  const type = poskoConfig?.type || 'nataru';
-                  const next = Object.values(poskoConfigs).find((config) => config.type === type && config.year === year);
-                  setSeasonYear(year);
-                  onSelectPosko(next?.id || '__legacy__');
-                }}
-              >
-                {seasonOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {y}/{y + 1} {y <= 2025 ? '(Histori)' : ''}
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <span className="tg" style={{ fontSize: 12, padding: '5px 10px' }}>
-              {posko.shortName} · {posko.dayShort(0)} s.d.{' '}
-              {posko.dayShort(totalDays - 1)} {posko.endDate.getFullYear()}
-            </span>
-          )}
 
           <label htmlFor="rf">Status</label>
           <select
@@ -1120,6 +1140,27 @@ export const RekapView: React.FC<RekapViewProps> = ({
         </div>
 
         <div className="hint flex-wrap">
+          {isAdmin && (
+            <>
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".xlsx,.xls"
+                multiple
+                hidden
+                onChange={handleHistoricalWorkbookSelect}
+              />
+              <button
+                type="button"
+                className="btn sec"
+                disabled={importing || saving}
+                onClick={() => importFileRef.current?.click()}
+              >
+                <span className="mi">upload_file</span>
+                {importing ? 'Membaca Excel…' : 'Impor Excel Historis'}
+              </button>
+            </>
+          )}
           {canEdit && !isHistoricalSeason && (
             <>
               <button
@@ -1963,9 +2004,9 @@ export const RekapView: React.FC<RekapViewProps> = ({
                   })()
                 )}
 
-                {isHistoricalSeason ? (
+                {isHistoricalSeason && (
                   <>
-                    <p className="text-sm text-[#526b8c]">Ubah nilai historis yang diimpor. Rincian penumpang per stasiun, ketepatan perjalanan, dan gangguan tidak tersedia sebagai data harian di workbook, jadi tidak dibuatkan nilai perkiraan.</p>
+                    <p className="text-sm text-[#526b8c]">Ubah nilai historis yang diimpor. Rincian penumpang per stasiun, ketepatan perjalanan, dan gangguan di bawah bersifat opsional (kosong) dan dapat dilengkapi kapan saja.</p>
                     <div className="g">
                       <div>
                         <label>Total penumpang</label>
@@ -1981,7 +2022,8 @@ export const RekapView: React.FC<RekapViewProps> = ({
                       </div>
                     </div>
                   </>
-                ) : <>
+                )}
+                <>
                 <h4>Penumpang per stasiun</h4>
                 <div className="g">
                   {stations.map((st) => (
@@ -2145,7 +2187,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
                     </button>
                   </>
                 )}
-                </>}
+                </>
 
                 <div className="flex gap-2 mt-4 justify-end">
                   <button
@@ -2167,6 +2209,38 @@ export const RekapView: React.FC<RekapViewProps> = ({
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+      {importPreview && (
+        <div className="md" onClick={(event) => {
+          if (event.target === event.currentTarget && !importing) setImportPreview(null);
+        }}>
+          <div className="mb" style={{ maxWidth: 720 }}>
+            <h2>Pratinjau Impor Historis</h2>
+            <p className="text-sm text-[#526b8c]">
+              File Excel menjadi sumber untuk tahun yang tercantum. Nilai penumpang, perjalanan, dan kapasitas pada tahun tersebut akan diperbarui; data prediksi tetap dipertahankan.
+            </p>
+            <div className="overflow-auto rounded-xl border border-[#dce8f8]">
+              <table className="w-full text-sm">
+                <thead><tr><th className="p-2 text-left">Posko / tahun</th><th className="p-2 text-left">File</th><th className="p-2 text-right">Hari berisi penumpang</th></tr></thead>
+                <tbody>
+                  {importPreview.map((item) => (
+                    <tr key={item.id} style={{ borderTop: '1px solid var(--line)' }}>
+                      <td className="p-2">{item.mode === 'nataru' ? 'Nataru' : 'Lebaran'} {item.year}</td>
+                      <td className="p-2">{item.sourceFile}</td>
+                      <td className="p-2 text-right">{item.passengerValues}/{item.p.length}{item.missingPassengers ? ` · ${item.missingPassengers} kosong di file` : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap gap-2 mt-4 justify-end">
+              <button type="button" className="btn sec" disabled={importing} onClick={() => setImportPreview(null)}>Batal</button>
+              <button type="button" className="btn" disabled={importing} onClick={() => void handleSaveHistoricalImport()}>
+                <span className="mi">save</span>{importing ? 'Menyimpan…' : `Impor ${importPreview.length} Tahun`}
+              </button>
+            </div>
           </div>
         </div>
       )}

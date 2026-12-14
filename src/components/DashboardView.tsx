@@ -19,7 +19,7 @@ import {
   resolvePoskoConfig,
   resolveStoredPoskoConfig
 } from '../constants/initialData';
-import { DailyRecord, HistoryMap, Incident, MainSettings, PlanMap, PoskoConfig, PoskoConfigMap } from '../types';
+import { DailyRecord, HistoryMap, Incident, MainSettings, PlanMap, PoskoConfig } from '../types';
 import { exportDashboardPdf, PdfCardItem, PdfSubCardItem } from '../utils/exportPdf';
 
 interface DashboardViewProps {
@@ -28,10 +28,7 @@ interface DashboardViewProps {
   dailyMap: Record<string, DailyRecord>;
   incidents: Incident[];
   settings: MainSettings;
-  poskoConfigs: PoskoConfigMap;
-  selectedPoskoId: string;
   poskoConfig?: PoskoConfig;
-  onSelectPosko: (id: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -75,10 +72,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   dailyMap,
   incidents,
   settings,
-  poskoConfigs,
-  selectedPoskoId,
   poskoConfig,
-  onSelectPosko,
   onToast
 }) => {
   const [mainYear, setMainYear] = useState<number>(2026);
@@ -93,8 +87,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
-    if (poskoConfig && mainYear !== poskoConfig.year) setMainYear(poskoConfig.year);
-  }, [poskoConfig, mainYear]);
+    if (poskoConfig) setMainYear(poskoConfig.year);
+  }, [poskoConfig?.id, poskoConfig?.year]);
 
   const posko = useMemo(
     () => poskoConfig?.year === mainYear ? resolveStoredPoskoConfig(poskoConfig) : resolvePoskoConfig(settings, mainYear),
@@ -112,15 +106,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // A comparison year must have actual data and precede the selected target year.
   // This prevents an empty future year (for example 2027) from looking like a
   // valid comparator when the target is the 2026 Excel forecast.
-  const comparisonYears = useMemo(
-    () =>
-      years.filter(
-        (year) =>
-          year < mainYear &&
-          buildSeries(year, history, dailyMap, settings).p.some((value) => value != null)
-      ),
-    [years, mainYear, history, dailyMap, settings]
-  );
+  const comparisonYears = useMemo(() => {
+    const withData = years.filter(
+      (year) =>
+        year < mainYear &&
+        buildSeries(year, history, dailyMap, settings).p.some((value) => value != null)
+    );
+    return withData.length > 0 ? withData : years.filter((year) => year < mainYear);
+  }, [years, mainYear, history, dailyMap, settings]);
 
   useEffect(() => {
     if (comparisonYears.length && !comparisonYears.includes(compYear)) {
@@ -309,6 +302,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const T = 26;
     const H = 400;
     const W = 1240;
+    const lineHeight = H * 0.6;
+    const lineBottom = T + lineHeight;
+    const barTop = T + H * 0.65;
+    const barHeight = T + H - barTop;
     const bw = (W - L - Rr) / totalDays;
     const X = (d: number) => L + (d + 0.5) * bw;
 
@@ -338,24 +335,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ? 1000
         : 500;
     const top = Math.max(1000, Math.ceil(mx / u) * u);
-    const y = (v: number) => T + H * (1 - v / top);
+    const y = (v: number) => T + lineHeight * (1 - v / top);
 
     const hasRenopBars = renopSeries.some((k) => k > 0);
     const hasActualDailyTrips = actualDailyTrips.some((trip) => trip.total > 0);
     const hasAnyTrips =
       M.k.some((k) => k > 0) || hasRenopBars || hasActualDailyTrips;
-    const kmax = hasAnyTrips
-      ? Math.max(
-          ...M.k,
-          ...renopSeries,
-          ...actualDailyTrips.map((trip) => trip.total)
-        )
-      : 1;
-    const perkaScale = hasRenopBars ? 5 : 2.8;
-    const kt = hasAnyTrips
-      ? Math.max(50, Math.ceil((kmax * perkaScale) / 50) * 50)
-      : 50;
-    const yk = (v: number) => T + H * (1 - v / kt);
+    const maxTripValue = hasRenopBars
+      ? Math.max(0, ...renopSeries, ...actualDailyTrips.map((trip) => trip.total))
+      : Math.max(
+          0,
+          ...M.k.map((trips, day) =>
+            Math.max(trips, (M.rg[day] ?? trips) + (M.tb[day] ?? 0))
+          )
+        );
+    // Keep passenger lines and trip bars in separate vertical lanes. Both axes
+    // remain linear, and the trip axis leaves headroom above its largest bar.
+    const rawTripTick = maxTripValue > 0 ? maxTripValue / (5 * 0.9) : 10;
+    const tickMagnitude = 10 ** Math.floor(Math.log10(rawTripTick));
+    const normalizedTripTick = rawTripTick / tickMagnitude;
+    const niceTripTick =
+      (normalizedTripTick <= 1 ? 1
+        : normalizedTripTick <= 2 ? 2
+        : normalizedTripTick <= 2.5 ? 2.5
+        : normalizedTripTick <= 5 ? 5
+        : 10) * tickMagnitude;
+    const kt = maxTripValue <= 125 ? 125 : niceTripTick * 5;
+    const yk = (v: number) => T + H - (v / kt) * barHeight;
 
     const capacitySeries = renopCapacity.length ? renopCapacity : M.capacity;
     const capPts: ([number, number] | null)[] = capacitySeries.map((capacity, d) =>
@@ -440,7 +446,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ...(hasRenopBars && hasActualDailyTrips
         ? [{
             type: 'bar' as const,
-            color: '#1565d8',
+            color: '#0f9d8a',
             label: 'Realisasi Perka Reguler',
             dash: '',
             key: 'bar' as const
@@ -450,7 +456,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ? [
             {
               type: 'bar' as const,
-              color: '#4fb3f6',
+              color: hasRenopBars ? '#7c3aed' : '#4fb3f6',
               label: hasRenopBars
                 ? 'Realisasi Perka Tambahan'
                 : 'Perjalanan KA Tambahan',
@@ -470,18 +476,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : [])
     ].filter((item) => !item.key || layers[item.key]);
 
-    const itemWidths = legendItems.map(
-      (it) => (it.type === 'bar' ? 20 : 28) + it.label.length * 6.0 + 20
+    const legendWidths = legendItems.map(
+      (it) => (it.type === 'bar' ? 19 : 27) + it.label.length * 5.7 + 18
     );
-    const totalLegendW =
-      itemWidths.reduce((s, w) => s + w, 0) - (legendItems.length ? 20 : 0);
-    const legendStartX = Math.max(L, L + (W - L - Rr - totalLegendW) / 2);
+    const legendAvailableW = W - L - Rr;
+    const legendRows: number[][] = [[]];
+    let legendRowWidth = 0;
+    legendWidths.forEach((width, index) => {
+      if (legendRowWidth > 0 && legendRowWidth + width > legendAvailableW) {
+        legendRows.push([]);
+        legendRowWidth = 0;
+      }
+      legendRows[legendRows.length - 1].push(index);
+      legendRowWidth += width;
+    });
+    const legendPositions = new Array<{ x: number; y: number }>(legendItems.length);
+    legendRows.forEach((row, rowIndex) => {
+      const rowWidth = row.reduce((sum, index) => sum + legendWidths[index], 0);
+      let x = L + (legendAvailableW - rowWidth) / 2;
+      row.forEach((index) => {
+        legendPositions[index] = { x, y: T + H + 102 + rowIndex * 22 };
+        x += legendWidths[index];
+      });
+    });
+    const svgHeight = Math.max(560, T + H + 102 + legendRows.length * 22 + 8);
 
     return {
       L,
       Rr,
       T,
       H,
+      lineBottom,
+      barTop,
+      barHeight,
       W,
       bw,
       X,
@@ -499,8 +526,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       pm,
       po,
       legendItems,
-      itemWidths,
-      legendStartX
+      legendPositions,
+      svgHeight
     };
   }, [
     M,
@@ -515,6 +542,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     mainYear,
     compYear,
     posko.shortName,
+    posko.mode,
     settings.seatsPerTrain,
     layers,
     totalDays
@@ -597,21 +625,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const swapYears = () => {
-    const nextMainYear = compYear;
-    const eligibleComparisons = years.filter(
-      (year) =>
-        year < nextMainYear &&
-        buildSeries(year, history, dailyMap, settings).p.some((value) => value != null)
-    );
-    setMainYear(nextMainYear);
-    const selectedType = poskoConfig?.type || (settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru');
-    const nextConfig = Object.values(poskoConfigs).find((config) => config.type === selectedType && config.year === nextMainYear);
-    onSelectPosko(nextConfig?.id || '__legacy__');
-    setCompYear(
-      eligibleComparisons.includes(mainYear)
-        ? mainYear
-        : eligibleComparisons[eligibleComparisons.length - 1] ?? nextMainYear - 1
-    );
+    setMainYear(compYear);
+    setCompYear(mainYear);
   };
 
   const headerSubtitle = posko.mode === 'lebaran' && !posko.dateConfigured
@@ -980,48 +995,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
-  let lx = chartData.legendStartX;
-  const ly = chartData.T + chartData.H + 102;
-
   return (
     <section id="dash">
-      <div className="bar noprint">
-        <div className="bar-group">
+      <div className="bar noprint dashboard-filterbar">
+        <div className="bar-group dashboard-filter-controls">
           <label htmlFor="sy">Tahun utama</label>
           <select
             id="sy"
             className="nataru-select"
             value={mainYear}
-            onChange={(e) => {
-              const year = Number(e.target.value);
-              const selectedType = poskoConfig?.type || (settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru');
-              const nextConfig = Object.values(poskoConfigs).find((config) => config.type === selectedType && config.year === year);
-              setMainYear(year);
-              onSelectPosko(nextConfig?.id || '__legacy__');
-            }}
+            onChange={(e) => setMainYear(Number(e.target.value))}
           >
             {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-
-          <label htmlFor="pc">Posko</label>
-          <select
-            id="pc"
-            className="nataru-select"
-            value={selectedPoskoId}
-            onChange={(event) => {
-              const id = event.target.value;
-              const config = poskoConfigs[id];
-              onSelectPosko(id || '__legacy__');
-              if (config) setMainYear(config.year);
-            }}
-          >
-            <option value="">Konfigurasi lama</option>
-            {Object.values(poskoConfigs).sort((a, b) => b.year - a.year || a.title.localeCompare(b.title)).map((config) => (
-              <option key={config.id} value={config.id}>{config.title} · {config.year}</option>
+              <option key={y} value={y}>{y}</option>
             ))}
           </select>
 
@@ -1038,21 +1024,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <label htmlFor="sc">Tahun pembanding</label>
           <select
             id="sc"
-            className="nataru-select"
+            className="nataru-select dashboard-comparison-select"
             value={compYear}
             onChange={(e) => setCompYear(Number(e.target.value))}
           >
             {comparisonYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
+              <option key={y} value={y}>{y}</option>
             ))}
           </select>
         </div>
-
-        <span className="sp hidden md:inline-block" />
-
-        <div className="bar-group">
+        <div className="bar-group dashboard-layer-filters">
           <label>Tampilkan di grafik</label>
           <button
             type="button"
@@ -1084,7 +1065,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
 
-        <div className="hint">
+        <div className="hint dashboard-export">
           <button
             type="button"
             className="btn"
@@ -1328,7 +1309,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="chart">
             <svg
               ref={svgRef}
-              viewBox="0 0 1240 560"
+              viewBox={`0 0 1240 ${chartData.svgHeight}`}
               aria-label={`Grafik kombinasi ${posko.shortName}`}
             >
               <defs>
@@ -1394,18 +1375,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     >
                       {N(v)}
                     </text>
-                    {layers.bar && (
-                      <text
-                        x={chartData.W - chartData.Rr + 10}
-                        y={yPos + 4}
-                        textAnchor="start"
-                        fontSize="11"
-                        fontWeight="600"
-                        fill="#5c6f8c"
-                      >
-                        {Math.round((chartData.kt / 5) * i)}
-                      </text>
-                    )}
+                  </g>
+                );
+              })}
+
+              {layers.bar && [0, 1, 2, 3, 4, 5].map((i) => {
+                const value = (chartData.kt / 5) * i;
+                const yPos = chartData.yk(value);
+                return (
+                  <g key={`trip-axis-${i}`}>
+                    <line
+                      x1={chartData.L}
+                      x2={chartData.W - chartData.Rr}
+                      y1={yPos}
+                      y2={yPos}
+                      stroke={i === 0 ? '#cfe0f5' : '#ffffff'}
+                      strokeWidth={i === 0 ? '1.4' : '1.1'}
+                    />
+                    <text
+                      x={chartData.W - chartData.Rr + 10}
+                      y={yPos + 4}
+                      textAnchor="start"
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="#5c6f8c"
+                    >
+                      {Math.round(value)}
+                    </text>
                   </g>
                 );
               })}
@@ -1414,7 +1410,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 x1={chartData.L}
                 x2={chartData.L}
                 y1={chartData.T}
-                y2={chartData.T + chartData.H}
+                y2={chartData.lineBottom}
                 stroke="#cfe0f5"
                 strokeWidth="1.2"
               />
@@ -1422,7 +1418,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <line
                   x1={chartData.W - chartData.Rr}
                   x2={chartData.W - chartData.Rr}
-                  y1={chartData.T}
+                  y1={chartData.barTop}
                   y2={chartData.T + chartData.H}
                   stroke="#cfe0f5"
                   strokeWidth="1.2"
@@ -1430,7 +1426,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               )}
 
               <text
-                transform={`translate(16 ${chartData.T + chartData.H / 2}) rotate(-90)`}
+                transform={`translate(16 ${chartData.T + (chartData.lineBottom - chartData.T) / 2}) rotate(-90)`}
                 textAnchor="middle"
                 fontSize="11"
                 fontWeight="700"
@@ -1441,7 +1437,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {layers.bar && (
                 <text
                   transform={`translate(${chartData.W - 14} ${
-                    chartData.T + chartData.H / 2
+                  chartData.barTop + chartData.barHeight / 2
                   }) rotate(90)`}
                   textAnchor="middle"
                   fontSize="11"
@@ -1538,7 +1534,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             y={actualRgTop}
                             width={actualBarW}
                             height={Math.max(0, baseBottom - actualRgTop)}
-                            fill="url(#gb)"
+                            fill="#0f9d8a"
                             opacity="1"
                             stroke="#ffffff"
                             strokeWidth="0.6"
@@ -1550,7 +1546,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               width={actualBarW}
                               height={Math.max(0, actualRgTop - actualTop)}
                               rx="2.5"
-                              fill="#4fb3f6"
+                              fill="#7c3aed"
                               stroke="#ffffff"
                               strokeWidth="0.6"
                             />
@@ -1690,13 +1686,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ))}
 
               {layers.cap && chartData.capPath && (
-                <path
-                  d={chartData.capPath}
-                  fill="none"
-                  stroke="#10223f"
-                  strokeWidth="1.9"
-                  strokeDasharray="7 5"
-                />
+                <>
+                  <path d={chartData.capPath} fill="none" stroke="#ffffff" strokeWidth="4.5" strokeDasharray="7 5" />
+                  <path
+                    d={chartData.capPath}
+                    fill="none"
+                    stroke="#10223f"
+                    strokeWidth="1.9"
+                    strokeDasharray="7 5"
+                  />
+                </>
               )}
 
               {layers.cap &&
@@ -1714,34 +1713,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 ))}
 
               {layers.pred && chartData.predPath && (
-                <path
-                  d={chartData.predPath}
-                  fill="none"
-                  stroke="#1749f5"
-                  strokeWidth="2.5"
-                  strokeDasharray="7 5"
-                  strokeLinecap="round"
-                />
+                <>
+                  <path d={chartData.predPath} fill="none" stroke="#ffffff" strokeWidth="5.2" strokeDasharray="7 5" strokeLinecap="round" />
+                  <path
+                    d={chartData.predPath}
+                    fill="none"
+                    stroke="#1749f5"
+                    strokeWidth="2.5"
+                    strokeDasharray="7 5"
+                    strokeLinecap="round"
+                  />
+                </>
               )}
 
               {layers.comp && chartData.compPath && (
-                <path
-                  d={chartData.compPath}
-                  fill="none"
-                  stroke="#e6a700"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                />
+                <>
+                  <path d={chartData.compPath} fill="none" stroke="#ffffff" strokeWidth="5.3" strokeLinecap="round" />
+                  <path
+                    d={chartData.compPath}
+                    fill="none"
+                    stroke="#e6a700"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                </>
               )}
 
               {chartData.mainPath && (
-                <path
-                  d={chartData.mainPath}
-                  fill="none"
-                  stroke="#0b2a5b"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
+                <>
+                  <path d={chartData.mainPath} fill="none" stroke="#ffffff" strokeWidth="5.8" strokeLinecap="round" />
+                  <path
+                    d={chartData.mainPath}
+                    fill="none"
+                    stroke="#0b2a5b"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </>
               )}
 
               {!chartData.hasChartData && (
@@ -1964,8 +1972,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               })}
 
               {chartData.legendItems.map((item, idx) => {
-                const startX = lx;
-                lx += chartData.itemWidths[idx];
+                const { x: startX, y: ly } = chartData.legendPositions[idx];
                 return (
                   <g key={item.label}>
                     {item.type === 'bar' ? (

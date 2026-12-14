@@ -294,6 +294,40 @@ input[type='number'].nataru-input::-webkit-inner-spin-button {
   font-size: 13px;
 }
 
+.dashboard-filterbar {
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.dashboard-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dashboard-comparison-select {
+  width: 92px !important;
+}
+
+.dashboard-layer-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dashboard-export {
+  margin-left: auto;
+}
+
+@media (max-width: 560px) {
+  .dashboard-layer-filters {
+    align-items: flex-start;
+  }
+
+  .dashboard-export {
+    margin-left: 0;
+  }
+}
+
 .hint {
   margin-left: auto;
   font-size: 12px;

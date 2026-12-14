@@ -5,6 +5,7 @@ import { MainSettings, OperatingPlan, PlannedDay, PoskoConfig, PoskoConfigMap, P
 
 interface MultiPoskoConfigViewProps {
   configs: PoskoConfigMap;
+  selectedPoskoId: string;
   legacyPlans: Record<string, OperatingPlan>;
   settings: MainSettings;
   onSelectPosko: (id: string) => void;
@@ -73,10 +74,12 @@ function defaults(type: PoskoConfigType, year: number) {
 }
 
 export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
-  configs, legacyPlans, settings, onSelectPosko, onToast
+  configs, selectedPoskoId, legacyPlans, settings, onSelectPosko, onToast
 }) => {
-  const [type, setType] = useState<PoskoConfigType>('nataru');
-  const [year, setYear] = useState(2026);
+  const activeConfig = configs[selectedPoskoId];
+  const defaultType: PoskoConfigType = activeConfig?.type || (settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru');
+  const [type, setType] = useState<PoskoConfigType>(defaultType);
+  const [year, setYear] = useState(activeConfig?.year || 2026);
   const [eventName, setEventName] = useState('');
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -95,6 +98,12 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+
+  useEffect(() => {
+    if (!activeConfig) return;
+    setType(activeConfig.type);
+    setYear(activeConfig.year);
+  }, [selectedPoskoId, activeConfig?.id]);
 
   const poskoId = type === 'regular'
     ? `regular_${year}_${slug(eventName || title)}`
@@ -321,6 +330,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
       setConfirmReset(false);
       setRows([]);
       setRowsPoskoId('');
+      onSelectPosko('__legacy__');
       onToast('Semua konfigurasi dan Renop/Kapasitas posko berhasil dihapus. Data harian dan histori tetap tersimpan.');
     } catch (error) {
       onToast(error instanceof Error ? error.message : 'Gagal menghapus konfigurasi posko.');
@@ -344,8 +354,13 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
     <div className="box">
       <h2><span className="mi">event_note</span>Konfigurasi Multi-Posko</h2>
       <p style={{ fontSize: 12.5, color: 'var(--mut)', marginTop: -4 }}>
-        Pilih jenis dan tahun posko. Tanggal baris dibuat otomatis dari tanggal mulai; satu tombol menyimpan profil dan Renop/Kapasitas bersama.
+        Dashboard selalu mengikuti Posko aktif. Pilih konfigurasi tersimpan untuk mengaktifkannya; menyimpan konfigurasi baru juga langsung menjadikannya aktif.
       </p>
+      <div className={`flex flex-wrap items-center gap-2 rounded-xl border p-3 mb-4 text-sm ${activeConfig ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+        <span className="mi" aria-hidden="true">{activeConfig ? 'check_circle' : 'info'}</span>
+        <strong>Posko aktif:</strong>
+        <span>{activeConfig ? `${activeConfig.title} · ${configOptionLabel(activeConfig)}` : 'Belum ada konfigurasi tersimpan; dashboard memakai pengaturan lama.'}</span>
+      </div>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#dce8f8] bg-white p-3 mb-4 text-sm">
         <span className="font-bold text-[#0b2a5b]">Panduan warna:</span>
         <span className="inline-flex items-center gap-2"><i className="inline-block h-5 w-5 rounded border border-[#7cb4f5] bg-[#eff6ff]" />Biru muda = wajib diisi atau bisa diedit</span>
@@ -353,12 +368,26 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
         <span className="text-xs text-[#5c6f8c]">Pada setiap tanggal, isi Reguler, Tambahan, dan Kapasitas. Ketik 0 jika memang tidak ada.</span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 mb-4">
-        {(['nataru', 'lebaran', 'regular'] as PoskoConfigType[]).map((item) => (
-          <button key={item} type="button" onClick={() => setType(item)} aria-pressed={type === item} className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1565d8]/30 ${type === item ? 'bg-[#1565d8] border-[#0b4fb3] ring-2 ring-[#1565d8]/35 shadow-md' : 'bg-white border-[#cfe0f5] hover:bg-[#eaf3fe] hover:border-[#7cb4f5]'}`}>
-            <div className={`font-extrabold ${type === item ? 'text-white' : 'text-[#0b2a5b]'}`}>{TYPE_NAMES[item]}</div>
-            <div className={`text-xs ${type === item ? 'text-blue-50' : 'text-[#5c6f8c]'}`}>{Object.values(configs).filter((config) => config.type === item).length} konfigurasi tersimpan</div>
-          </button>
-        ))}
+        {(['nataru', 'lebaran', 'regular'] as PoskoConfigType[]).map((item) => {
+          const isActiveType = activeConfig?.type === item;
+          const isEditingType = type === item;
+          const selectedStyle = isActiveType
+            ? 'bg-[#1565d8] border-[#0b4fb3] ring-2 ring-[#1565d8]/35 shadow-md'
+            : isEditingType
+            ? 'bg-[#eaf3fe] border-[#7cb4f5] ring-2 ring-[#7cb4f5]/25'
+            : 'bg-white border-[#cfe0f5] hover:bg-[#eaf3fe] hover:border-[#7cb4f5]';
+          return (
+            <button key={item} type="button" onClick={() => setType(item)} aria-pressed={isEditingType} className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1565d8]/30 ${selectedStyle}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`font-extrabold ${isActiveType ? 'text-white' : 'text-[#0b2a5b]'}`}>{TYPE_NAMES[item]}</span>
+                {isActiveType
+                  ? <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">AKTIF</span>
+                  : isEditingType && <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#47658d]">SEDANG DIEDIT</span>}
+              </div>
+              <div className={`text-xs ${isActiveType ? 'text-blue-50' : 'text-[#5c6f8c]'}`}>{Object.values(configs).filter((config) => config.type === item).length} konfigurasi tersimpan</div>
+            </button>
+          );
+        })}
       </div>
       <div className="flex justify-end mb-4">
         <button type="button" className="btn s" disabled={busy || resetting} onClick={() => setConfirmReset(true)}>
@@ -385,7 +414,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
             }
           }}>
             <option value="__new__">Buat konfigurasi baru…</option>
-            {existingForType.map((config) => <option key={config.id} value={config.id}>{configOptionLabel(config)}</option>)}
+            {existingForType.map((config) => <option key={config.id} value={config.id}>{configOptionLabel(config)} · {config.id === selectedPoskoId ? 'AKTIF' : 'NONAKTIF'}</option>)}
           </select>
         </div>
         <div>
@@ -464,7 +493,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
           <div>{phase1Label || 'Periode 1'}: {dateLabel(days[0] || '')} – {dateLabel(days[Math.max(0, Number(phase1Days) - 1)] || '')} · {phase2Label || 'Periode 2'}: {dateLabel(days[Number(phase1Days)] || '')} – {dateLabel(days[Math.max(0, Number(phase1Days) + Number(phase2Days) - 1)] || '')}{phase3Days > 0 ? ` · ${phase3Label || 'Periode 3'}: ${dateLabel(days[Number(phase1Days) + Number(phase2Days)] || '')} – ${dateLabel(phaseEnd)}` : ''}</div>
           <div className={missingCells ? 'text-amber-800' : 'text-emerald-700'}>{missingCells ? `${missingCells} nilai Renop/Kapasitas belum diisi; isi 0 hanya bila memang nihil.` : 'Semua nilai Renop dan kapasitas sudah terisi.'}</div>
         </div>
-        <button type="button" className="btn" disabled={busy || loadingRows || !days.length} onClick={save}><span className="mi">save</span>Simpan Pengaturan Posko</button>
+        <button type="button" className="btn" disabled={busy || loadingRows || !days.length} onClick={save}><span className="mi">{busy ? 'progress_activity' : 'save'}</span>{busy ? 'Menyimpan & mengaktifkan…' : 'Simpan & Aktifkan Posko'}</button>
       </div>
       {confirmReset && <div className="md" onClick={(event) => { if (event.target === event.currentTarget && !resetting) setConfirmReset(false); }}>
         <div className="mb">

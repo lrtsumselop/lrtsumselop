@@ -69,6 +69,7 @@ export interface MainSettings {
   decPrePosko?: number;
   dummySeeded?: boolean;
   poskoMode?: PoskoMode;
+  activePoskoId?: string;
   poskoTitle?: string;
   customStartDate?: string;
   periodStartDates?: Record<string, string>;

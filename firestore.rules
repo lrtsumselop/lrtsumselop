@@ -92,6 +92,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
           'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+          'activePoskoId',
           'periodStartDates',
           'periodRangeStartDates',
           'period1Label', 'period2Label', 'period3Label',
@@ -102,6 +103,8 @@ service cloud.firestore {
         (!('decPrePosko' in data) || (data.decPrePosko is number && data.decPrePosko >= 0 && data.decPrePosko <= 10000000)) &&
         (!('dummySeeded' in data) || data.dummySeeded is bool) &&
         (!('poskoMode' in data) || data.poskoMode in ['nataru', 'lebaran', 'custom']) &&
+        (!('activePoskoId' in data) || (data.activePoskoId is string && data.activePoskoId.size() <= 60 &&
+          (data.activePoskoId == '' || data.activePoskoId.matches('^(nataru|lebaran)_[0-9]{4}$|^regular_[0-9]{4}_[a-zA-Z0-9_\\-]{3,40}$')))) &&
         (!('poskoTitle' in data) || (data.poskoTitle is string && data.poskoTitle.size() <= 80)) &&
         (!('customStartDate' in data) || (data.customStartDate is string && (data.customStartDate.size() == 0 || isValidDateKey(data.customStartDate)))) &&
         (!('periodStartDates' in data) || (data.periodStartDates is map && data.periodStartDates.size() <= 50)) &&
@@ -359,6 +362,7 @@ service cloud.firestore {
            incoming().diff(existing()).affectedKeys().hasOnly([
              'growthPct', 'seatsPerTrain', 'decPrePosko', 'dummySeeded',
              'poskoMode', 'poskoTitle', 'customStartDate', 'customDays',
+             'activePoskoId',
              'periodStartDates',
              'periodRangeStartDates',
              'period1Label', 'period2Label', 'period3Label',
