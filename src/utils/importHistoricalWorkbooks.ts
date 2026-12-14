@@ -14,7 +14,7 @@ export interface HistoricalImportItem extends Omit<HistorySeason, 'p' | 'k' | 'c
 }
 
 const nataruLabels = [
-  ...Array.from({ length: 19 }, (_, i) => `H-${19 - i}`),
+  ...Array.from({ length: 20 }, (_, i) => `H-${20 - i}`),
   'H1', 'H2',
   ...Array.from({ length: 10 }, (_, i) => `H+${i + 1}`)
 ];
@@ -47,11 +47,12 @@ function labelMap(rows: unknown[][]): Map<string, unknown[]> {
   return result;
 }
 
-function lebAranWindow(rows: unknown[][]): unknown[][] {
-  const body = rows.slice(2);
-  const h1Index = body.findIndex((row) => String(row?.[1] ?? '').trim().toUpperCase() === 'H1');
-  if (h1Index < 15) return [];
-  return body.slice(h1Index - 15, h1Index - 15 + 34);
+function lebAranWindow(rows: unknown[][]): (unknown[] | null)[] {
+  const byLabel = labelMap(rows);
+  // Match each workbook row to the app's H-15…H+17 axis. Some VOLPEN sheets
+  // omit H+2; retain that as a blank day instead of shifting later rows or
+  // consuming the workbook's "Jumlah" total as H+17.
+  return lebaranLabels.map((label) => byLabel.get(label) ?? null);
 }
 
 function finiteOrNull(value: unknown): number | null {
@@ -81,8 +82,28 @@ export async function parseHistoricalWorkbooks(files: File[]): Promise<Historica
     const trainCols = numericYearColumns(trainRows[0] || []);
     const passengerByLabel = labelMap(passengerRows);
     const trainByLabel = labelMap(trainRows);
+    if (mode === 'nataru') {
+      const missingLabels = labels.filter((label) => !passengerByLabel.has(label) || !trainByLabel.has(label));
+      if (missingLabels.length) {
+        throw new Error(`${file.name}: label hari tidak lengkap pada VOLPEN/PERKA: ${missingLabels.join(', ')}.`);
+      }
+    }
     const passengerLebaranWindow = mode === 'lebaran' ? lebAranWindow(passengerRows) : [];
     const trainLebaranWindow = mode === 'lebaran' ? lebAranWindow(trainRows) : [];
+
+    if (mode === 'nataru' && labels.length !== 32) {
+      throw new Error(`${file.name}: sumbu Nataru harus berisi 32 hari (H-20 sampai H+10).`);
+    }
+    if (mode === 'lebaran' && labels.length !== 34) {
+      throw new Error(`${file.name}: sumbu Lebaran harus berisi 34 hari (H-15 sampai H+17).`);
+    }
+    if (mode === 'lebaran' && (
+      passengerLebaranWindow.length !== labels.length ||
+      trainLebaranWindow.length !== labels.length ||
+      !passengerLebaranWindow[15] || !trainLebaranWindow[15]
+    )) {
+      throw new Error(`${file.name}: titik H1 pada VOLPEN atau PERKA tidak ditemukan.`);
+    }
 
     for (const [year, column] of passengerCols) {
       if (!trainCols.has(year)) continue;

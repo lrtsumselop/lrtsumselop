@@ -2219,17 +2219,19 @@ export const RekapView: React.FC<RekapViewProps> = ({
           <div className="mb" style={{ maxWidth: 720 }}>
             <h2>Pratinjau Impor Historis</h2>
             <p className="text-sm text-[#526b8c]">
-              File Excel menjadi sumber untuk tahun yang tercantum. Nilai penumpang, perjalanan, dan kapasitas pada tahun tersebut akan diperbarui; data prediksi tetap dipertahankan.
+              File Excel menjadi sumber untuk tahun yang tercantum. Nilai penumpang, perjalanan, dan kapasitas pada tahun tersebut akan menggantikan data lama; prediksi tetap dipertahankan. Nataru memakai 32 hari (H-20–H+10), sedangkan Lebaran memakai 34 hari sesuai urutan baris pada sumbu historis.
             </p>
             <div className="overflow-auto rounded-xl border border-[#dce8f8]">
               <table className="w-full text-sm">
-                <thead><tr><th className="p-2 text-left">Posko / tahun</th><th className="p-2 text-left">File</th><th className="p-2 text-right">Hari berisi penumpang</th></tr></thead>
+                <thead><tr><th className="p-2 text-left">Posko / tahun</th><th className="p-2 text-left">File</th><th className="p-2 text-right">Pnp terisi</th><th className="p-2 text-right">Total KA</th><th className="p-2 text-right">Total kapasitas</th></tr></thead>
                 <tbody>
                   {importPreview.map((item) => (
                     <tr key={item.id} style={{ borderTop: '1px solid var(--line)' }}>
                       <td className="p-2">{item.mode === 'nataru' ? 'Nataru' : 'Lebaran'} {item.year}</td>
                       <td className="p-2">{item.sourceFile}</td>
-                      <td className="p-2 text-right">{item.passengerValues}/{item.p.length}{item.missingPassengers ? ` · ${item.missingPassengers} kosong di file` : ''}</td>
+                      <td className="p-2 text-right">{item.passengerValues}/{item.p.length}{item.missingPassengers ? ` · ${item.missingPassengers} kosong` : ''}</td>
+                      <td className="p-2 text-right">{N(item.k.reduce((sum, value) => sum + value, 0))}</td>
+                      <td className="p-2 text-right">{N(item.capacity.reduce((sum, value) => sum + value, 0))}</td>
                     </tr>
                   ))}
                 </tbody>

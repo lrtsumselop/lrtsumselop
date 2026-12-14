@@ -43,7 +43,7 @@ export const DEFAULT_SETTINGS: MainSettings = {
   dummySeeded: false,
   poskoMode: 'nataru',
   poskoTitle: '',
-  customStartDate: '2026-12-11',
+  customStartDate: `${new Date().getFullYear()}-12-11`,
   customDays: 32,
   period1Label: 'Periode Pra Nataru',
   period2Label: 'Periode Nataru',
@@ -156,7 +156,8 @@ export function buildSeries(
   y: number,
   history: HistoryMap,
   dailyMap: Record<string, DailyRecord>,
-  nataruSpec?: Partial<MainSettings>
+  nataruSpec?: Partial<MainSettings>,
+  preferHistorical = false
 ): SeriesResult {
   const mode = nataruSpec?.poskoMode || 'nataru';
   const p: (number | null)[] = [];
@@ -177,7 +178,9 @@ export function buildSeries(
     for (let d = 0; d < totalDays; d++) {
       // Actual input uses the configured calendar date. The H-17 offset only
       // applies to legacy arrays that were stored on an H-17-based axis.
-      if (lebDate.configured) {
+      // Infographics may be explicitly sourced from the imported workbook,
+      // including when the selected year also has operational daily records.
+      if (lebDate.configured && !(preferHistorical && histY?.p)) {
         const actualDate = new Date(lebDate.date.getFullYear(), lebDate.date.getMonth(), lebDate.date.getDate() + d);
         const actual = dailyMap[dateKey(actualDate)];
         if (actual) {
@@ -297,7 +300,8 @@ export function buildPrediction(
   dailyMap: Record<string, DailyRecord>,
   growthPct: number,
   nataruSpec?: Partial<MainSettings>,
-  plans: PlanMap = {}
+  plans: PlanMap = {},
+  preferHistorical = false
 ): (number | null)[] {
   const mode = nataruSpec?.poskoMode || 'nataru';
   const f = 1 + growthPct / 100;
@@ -314,7 +318,7 @@ export function buildPrediction(
   }
 
   if (mode === 'lebaran') {
-    const a = buildSeries(y - 1, history, dailyMap, nataruSpec).p;
+    const a = buildSeries(y - 1, history, dailyMap, nataruSpec, preferHistorical).p;
     if (nataruSpec?.dayOfWeekAlign) {
       // Shift index to align day-of-week (e.g. Hijri shifts ~11 days, ~1-2 weekdays)
       return a.map((_, d) => {
@@ -326,12 +330,12 @@ export function buildPrediction(
   }
 
   if (mode === 'custom') {
-    const a = buildSeries(y - 1, history, dailyMap, nataruSpec).p;
+    const a = buildSeries(y - 1, history, dailyMap, nataruSpec, preferHistorical).p;
     return a.map((v) => (v != null ? v * f : null));
   }
 
-  const a = buildSeries(y - 1, history, dailyMap, nataruSpec).p;
-  const b = buildSeries(y - 2, history, dailyMap, nataruSpec).p;
+  const a = buildSeries(y - 1, history, dailyMap, nataruSpec, preferHistorical).p;
+  const b = buildSeries(y - 2, history, dailyMap, nataruSpec, preferHistorical).p;
   return a.map((_, d) => {
     const vals = [a[d], b[d]].filter((x): x is number => x != null);
     return vals.length ? (vals.reduce((s, x) => s + x, 0) / vals.length) * f : null;
@@ -933,6 +937,10 @@ export function resolvePoskoConfig(
       : customTitle || `Posko ${startDate.getFullYear()}`;
   const normalDays = mode === 'lebaran' ? 7 : Math.max(0, Math.round(Number(settings.normalDays) || 0));
   const normalLabel = mode === 'lebaran' ? 'H-17 s.d. H-11' : p1Label;
+  const h1Index = 17 - getLebaranStartOffset(totalDays);
+  const h1Date = mode === 'lebaran' && lebaranStart?.configured
+    ? dayDate(h1Index)
+    : undefined;
 
   return {
     mode,
@@ -941,6 +949,7 @@ export function resolvePoskoConfig(
     totalDays,
     startDate,
     endDate,
+    ...(h1Date ? { h1Date } : {}),
     dateConfigured: lebaranStart?.configured ?? Boolean(settings.customStartDate),
     period1: {
       title: p1Label,

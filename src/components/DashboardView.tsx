@@ -38,6 +38,13 @@ interface DeltaProps {
   label: string;
 }
 
+const calendarDayOffset = (date: Date, start: Date) =>
+  Math.round(
+    (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+      Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) /
+      86400000
+  );
+
 const DeltaLine: React.FC<DeltaProps> = ({ a, b, label }) => {
   if (a == null || b == null || !b) {
     return (
@@ -75,8 +82,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   poskoConfig,
   onToast
 }) => {
-  const [mainYear, setMainYear] = useState<number>(2026);
-  const [compYear, setCompYear] = useState<number>(2025);
+  const [mainYear, setMainYear] = useState<number>(() => new Date().getFullYear());
+  const [compYear, setCompYear] = useState<number>(() => new Date().getFullYear() - 1);
   const [layers, setLayers] = useState({
     pred: true,
     comp: true,
@@ -96,21 +103,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   const isNataru = posko.mode === 'nataru';
   const totalDays = posko.totalDays;
+  const histKeyMain = posko.mode === 'lebaran' ? `lebaran_${mainYear}` : String(mainYear);
+  const hasHistYear = Boolean(getHistorySeason(histKeyMain, history)?.p);
 
   const years = useMemo(() => {
-    const arr: number[] = [];
-    for (let y = 2019; y <= 2035; y++) arr.push(y);
-    return arr;
-  }, []);
+    const available = new Set<number>([new Date().getFullYear(), mainYear]);
+    if (poskoConfig) available.add(poskoConfig.year);
+    Object.keys(history).forEach((id) => {
+      const match = id.match(/(?:^|_)(\d{4})(?:_|$)/);
+      if (match) available.add(Number(match[1]));
+    });
+    Object.keys(plans).forEach((id) => {
+      const match = id.match(/(?:^|_)(\d{4})(?:_|$)/);
+      if (match) available.add(Number(match[1]));
+    });
+    Object.keys(dailyMap).forEach((date) => {
+      const year = Number(date.slice(0, 4));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && year >= 1900 && year <= 2100) available.add(year);
+    });
+    return [...available].filter((year) => year >= 1900 && year <= 2100).sort((a, b) => a - b);
+  }, [history, plans, dailyMap, poskoConfig, mainYear]);
 
-  // A comparison year must have actual data and precede the selected target year.
-  // This prevents an empty future year (for example 2027) from looking like a
-  // valid comparator when the target is the 2026 Excel forecast.
+  // A comparison year must have data and precede the selected target year.
   const comparisonYears = useMemo(() => {
     const withData = years.filter(
       (year) =>
         year < mainYear &&
-        buildSeries(year, history, dailyMap, settings).p.some((value) => value != null)
+        buildSeries(year, history, dailyMap, settings, true).p.some((value) => value != null)
     );
     return withData.length > 0 ? withData : years.filter((year) => year < mainYear);
   }, [years, mainYear, history, dailyMap, settings]);
@@ -122,18 +141,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [comparisonYears, compYear]);
 
   const M = useMemo(
-    () => buildSeries(mainYear, history, dailyMap, settings),
+    () => buildSeries(mainYear, history, dailyMap, settings, true),
     [mainYear, history, dailyMap, settings]
   );
   const O = useMemo(
-    () => buildSeries(compYear, history, dailyMap, settings),
+    () => buildSeries(compYear, history, dailyMap, settings, true),
     [compYear, history, dailyMap, settings]
   );
   const P = useMemo(
-    () => buildPrediction(mainYear, history, dailyMap, settings.growthPct, settings, plans),
+    () => buildPrediction(mainYear, history, dailyMap, settings.growthPct, settings, plans, true),
     [mainYear, history, dailyMap, settings, plans]
   );
-  const renopPlan = useMemo(
+  const configuredRenopPlan = useMemo(
     () => {
       const key = poskoConfig?.year === mainYear
         ? poskoConfig.id
@@ -170,13 +189,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
     [isNataru, mainYear, plans, totalDays, poskoConfig, posko.mode]
   );
+  // When a workbook has been imported for the selected year, its PERKA and
+  // capacity series are the infographic source as well.
+  const renopPlan = hasHistYear ? undefined : configuredRenopPlan;
   const renopSeries = renopPlan?.k ?? [];
   const renopReguler = renopPlan?.rg ?? [];
   const renopTambahan = renopPlan?.tb ?? [];
   const renopCapacity = renopPlan?.capacity ?? [];
   const actualDailyTrips = useMemo(
     () =>
-      Array.from({ length: totalDays }, (_, d) => {
+      hasHistYear ? [] : Array.from({ length: totalDays }, (_, d) => {
         if (posko.mode === 'lebaran' && !posko.dateConfigured) {
           return { rg: 0, tb: 0, total: 0 };
         }
@@ -185,7 +207,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const tb = Number(trip?.tb) || 0;
         return { rg, tb, total: Number(trip?.total) || rg + tb };
       }),
-    [dailyMap, posko, totalDays]
+    [dailyMap, posko, totalDays, hasHistYear]
   );
   const predictionPeakIndex = useMemo(
     () =>
@@ -221,8 +243,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const paStats = hasR ? pairStats(R, P, 0, totalDays - 1) : null;
   const ocStats = hasR ? pairStats(R, OP, 0, totalDays - 1) : null;
 
-  const histKeyMain = posko.mode === 'lebaran' ? `lebaran_${mainYear}` : String(mainYear);
-  const hasHistYear = Boolean(getHistorySeason(histKeyMain, history)?.p);
   const effectiveDecPrePosko = getEffectiveDecPrePosko(
     mainYear,
     settings.decPrePosko ?? 0,
@@ -648,7 +668,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
     if (posko.mode === 'lebaran') {
       if (!posko.dateConfigured || !posko.h1Date) return [];
-      const h1 = Math.round((posko.h1Date.getTime() - posko.startDate.getTime()) / 86400000);
+      const h1 = calendarDayOffset(posko.h1Date, posko.startDate);
       if (h1 < 0 || h1 >= totalDays) return [];
       const list = [{ idx: h1, label: 'Idulfitri H1' }];
       if (h1 + 1 < totalDays) {
@@ -950,7 +970,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         reportTitle: posko.title,
         reportSubtitle: headerSubtitle.replace('·', '|'),
         statusTagText:
-          lastIdx < 0
+          hasHistYear
+            ? `Sumber spreadsheet historis ${mainYear}`
+            : lastIdx < 0
             ? `Belum ada realisasi (${posko.shortName})`
             : `Realisasi s.d. ${posko.dayShort(lastIdx)} ${posko
                 .dayDate(lastIdx)
@@ -1094,7 +1116,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p>{headerSubtitle}</p>
           </div>
           <div className="tag">
-            {lastIdx < 0 ? (
+            {hasHistYear ? (
+              <>Sumber spreadsheet historis<br />Tahun {mainYear}</>
+            ) : lastIdx < 0 ? (
               <>
                 Belum ada data realisasi
                 <br />
@@ -2393,8 +2417,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="src">
-          <b>Sumber:</b> Data {posko.shortName} (volume penumpang, perjalanan KA,
-          dan gangguan).{' '}
+          <b>Sumber:</b>{' '}
+          {hasHistYear
+            ? `Spreadsheet historis VOLPEN/PERKA ${mainYear} (volume penumpang, perjalanan KA, dan kapasitas).`
+            : `Data ${posko.shortName} (volume penumpang, perjalanan KA, dan gangguan).`}{' '}
+          {hasHistYear ? 'Ketepatan dan gangguan tetap memakai data operasional yang tersimpan.' : ''}{' '}
           {isNataru
             ? 'Prediksi = rerata 2 tahun sebelumnya × faktor pertumbuhan. '
             : ''}

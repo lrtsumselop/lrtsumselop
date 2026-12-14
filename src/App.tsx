@@ -219,7 +219,7 @@ export default function App() {
       return;
     }
     const preferredType = settings.poskoMode === 'custom' ? 'regular' : settings.poskoMode || 'nataru';
-    const preferred = poskoConfigs[`${preferredType}_2026`];
+    const preferred = poskoConfigs[`${preferredType}_${new Date().getFullYear()}`];
     if (preferred) {
       if (profile?.role === 'adm') activatePosko(preferred.id);
       else setSelectedPoskoId(preferred.id);
@@ -256,9 +256,10 @@ export default function App() {
   const viewSettings = activePoskoConfig
     ? settingsForPoskoConfig(activePoskoConfig, settings)
     : settings;
+  const fallbackPoskoYear = new Date().getFullYear();
   const activePosko = activePoskoConfig
     ? resolveStoredPoskoConfig(activePoskoConfig)
-    : resolvePoskoConfig(settings, 2026);
+    : resolvePoskoConfig(settings, fallbackPoskoYear);
   const viewPlans = { ...plans };
   if (activePoskoConfig) {
     delete viewPlans[activePoskoConfig.id];
