@@ -7,6 +7,7 @@ import {
   buildSeries,
   catmullRomPath,
   dateKey,
+  DEFAULT_STATIONS,
   getEffectiveDecPrePosko,
   getLebaranStartOffset,
   getHistorySeason,
@@ -463,23 +464,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               : [])
           ]
         : []),
-      ...(hasRenopBars && hasActualDailyTrips
-        ? [{
-            type: 'bar' as const,
-            color: '#0f9d8a',
-            label: 'Realisasi Perka Reguler',
-            dash: '',
-            key: 'bar' as const
-          }]
-        : []),
-      ...(hasTambahan
+      ...(!hasRenopBars && hasTambahan
         ? [
             {
               type: 'bar' as const,
-              color: hasRenopBars ? '#7c3aed' : '#4fb3f6',
-              label: hasRenopBars
-                ? 'Realisasi Perka Tambahan'
-                : 'Perjalanan KA Tambahan',
+              color: '#4fb3f6',
+              label: 'Perjalanan KA Tambahan',
               dash: '',
               key: 'bar' as const
             }
@@ -1474,20 +1464,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               {layers.bar && chartData.hasRenopBars &&
                 renopSeries.map((planK, d) => {
-                  const actual = actualDailyTrips[d];
-                  if (planK <= 0 && actual.total <= 0) return null;
-                  const hasActual = actual.total > 0;
+                  if (planK <= 0) return null;
                   const baseBottom = chartData.T + chartData.H;
                   const planTop = chartData.yk(planK);
                   const planRg = renopReguler[d] ?? planK;
                   const planTb = renopTambahan[d] ?? Math.max(0, planK - planRg);
                   const planRgTop = chartData.yk(planRg);
-                  const planW = chartData.bw * (hasActual ? 0.28 : 0.68);
+                  const planW = chartData.bw * 0.68;
                   const planX = chartData.X(d) - chartData.bw * 0.34;
-                  const actualTop = chartData.yk(actual.total);
-                  const actualRgTop = chartData.yk(actual.rg);
-                  const actualBarX = chartData.X(d) + chartData.bw * 0.06;
-                  const actualBarW = chartData.bw * 0.28;
                   const planRgHeight = Math.max(0, baseBottom - planRgTop);
                   const planTbHeight = Math.max(0, planRgTop - planTop);
                   const planPaxText = M.p[d] != null ? `${N(M.p[d])} penumpang · ` : '';
@@ -1498,94 +1482,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {posko.dayShort(d)} {posko.dayDate(d).getFullYear()}: {planPaxText}
                         Renop Perka {mainYear} {planK} KA ({planRg} Reguler
                         {planTb > 0 ? ` + ${planTb} Tambahan` : ''})
-                        {hasActual ? ` · Realisasi ${actual.total} KA` : ''}
                       </title>
-                      {planK > 0 && (
-                        <>
-                          <rect
-                            x={planX}
-                            y={planRgTop}
-                            width={planW}
-                            height={planRgHeight}
-                            rx={planTb > 0 ? 0 : 2.5}
-                            fill="url(#gb)"
-                            opacity="1"
-                            stroke="#ffffff"
-                            strokeWidth="0.6"
-                          />
-                          {planTb > 0 && (
-                            <rect
-                              x={planX}
-                              y={planTop}
-                              width={planW}
-                              height={planTbHeight}
-                              rx="2.5"
-                              fill="#4fb3f6"
-                              stroke="#ffffff"
-                              strokeWidth="0.6"
-                            />
-                          )}
-                          {planRgHeight >= 15 && (
-                            <text
-                              x={planX + planW / 2}
-                              y={planRgTop + 12}
-                              textAnchor="middle"
-                              fontSize="8.8"
-                              fontWeight="700"
-                              fill="#ffffff"
-                            >
-                              {planRg}
-                            </text>
-                          )}
-                          {planTb > 0 && (
-                            <text
-                              x={planX + planW / 2}
-                              y={planTbHeight >= 13 ? planTop + 10 : planTop - 3}
-                              textAnchor="middle"
-                              fontSize="8.5"
-                              fontWeight="800"
-                              fill="#0b2a5b"
-                            >
-                              {planTb}
-                            </text>
-                          )}
-                        </>
+                      <rect
+                        x={planX}
+                        y={planRgTop}
+                        width={planW}
+                        height={planRgHeight}
+                        rx={planTb > 0 ? 0 : 2.5}
+                        fill="url(#gb)"
+                        opacity="1"
+                        stroke="#ffffff"
+                        strokeWidth="0.6"
+                      />
+                      {planTb > 0 && (
+                        <rect
+                          x={planX}
+                          y={planTop}
+                          width={planW}
+                          height={planTbHeight}
+                          rx="2.5"
+                          fill="#4fb3f6"
+                          stroke="#ffffff"
+                          strokeWidth="0.6"
+                        />
                       )}
-                      {hasActual && (
-                        <>
-                          <rect
-                            x={actualBarX}
-                            y={actualRgTop}
-                            width={actualBarW}
-                            height={Math.max(0, baseBottom - actualRgTop)}
-                            fill="#0f9d8a"
-                            opacity="1"
-                            stroke="#ffffff"
-                            strokeWidth="0.6"
-                          />
-                          {actual.tb > 0 && (
-                            <rect
-                              x={actualBarX}
-                              y={actualTop}
-                              width={actualBarW}
-                              height={Math.max(0, actualRgTop - actualTop)}
-                              rx="2.5"
-                              fill="#7c3aed"
-                              stroke="#ffffff"
-                              strokeWidth="0.6"
-                            />
-                          )}
-                          <text
-                            x={actualBarX + actualBarW / 2}
-                            y={actualTop - 4}
-                            textAnchor="middle"
-                            fontSize="8.4"
-                            fontWeight="800"
-                            fill="#0b2a5b"
-                          >
-                            {actual.total}
-                          </text>
-                        </>
+                      {planRgHeight >= 15 && (
+                        <text
+                          x={planX + planW / 2}
+                          y={planRgTop + 12}
+                          textAnchor="middle"
+                          fontSize="8.8"
+                          fontWeight="700"
+                          fill="#ffffff"
+                        >
+                          {planRg}
+                        </text>
+                      )}
+                      {planTb > 0 && (
+                        <text
+                          x={planX + planW / 2}
+                          y={planTbHeight >= 13 ? planTop + 10 : planTop - 3}
+                          textAnchor="middle"
+                          fontSize="8.5"
+                          fontWeight="800"
+                          fill="#0b2a5b"
+                        >
+                          {planTb}
+                        </text>
                       )}
                     </g>
                   );
@@ -2412,6 +2355,70 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                 </li>
               </ul>
+            </div>
+
+            <div className="pn">
+              <h3>
+                <span className="mi">leaderboard</span>5 Stasiun Teramai
+              </h3>
+              {(() => {
+                const totals = new Map<string, number>();
+                for (let d = 0; d < totalDays; d += 1) {
+                  const rec = dailyMap[dateKey(posko.dayDate(d))];
+                  if (!rec?.passengers) continue;
+                  Object.entries(rec.passengers).forEach(([stId, val]) => {
+                    const num = Number(val) || 0;
+                    if (num > 0) totals.set(stId, (totals.get(stId) || 0) + num);
+                  });
+                }
+                const grandTotal = Array.from(totals.values()).reduce((a, b) => a + b, 0);
+                const top5 = Array.from(totals.entries())
+                  .map(([stId, total]) => ({
+                    id: stId,
+                    name:
+                      DEFAULT_STATIONS.find((s) => s.id === stId)?.name ??
+                      stId,
+                    total
+                  }))
+                  .sort((a, b) => b.total - a.total)
+                  .slice(0, 5);
+
+                if (top5.length === 0) {
+                  return (
+                    <p className="text-xs text-[#64748b] m-0">
+                      Belum ada data penumpang per stasiun pada periode posko ini.
+                    </p>
+                  );
+                }
+
+                const maxTotal = top5[0].total || 1;
+                return (
+                  <div className="space-y-2.5">
+                    {top5.map((st, idx) => {
+                      const share = grandTotal > 0 ? ((st.total / grandTotal) * 100).toFixed(1) : '0.0';
+                      const barPct = Math.round((st.total / maxTotal) * 100);
+                      return (
+                        <div key={st.id}>
+                          <div className="flex items-center justify-between text-xs mb-1">
+                            <span className="font-semibold text-[#0b2a5b]">
+                              {idx + 1}. {st.name}
+                            </span>
+                            <span className="text-[#334155] font-bold">
+                              {N(st.total)} <span className="font-normal text-[#64748b]">({share}%)</span>
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-[#e2e8f0] rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#1565d8] rounded-full"
+                              style={{ width: `${barPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
