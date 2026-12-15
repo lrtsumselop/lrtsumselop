@@ -559,7 +559,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   } else {
     busyDays.forEach(([v, i], idx) => {
       const dl = getDayLabel(i);
-      const ry = tblY + 8.5 + idx * 11;
+      const ry = tblY + 7.5 + idx * 8.2;
       const perka = perkaSeries[i] || 0;
       const cap = perka * settings.seatsPerTrain;
       const lf = perka > 0 && cap > 0 ? (v / cap) * 100 : null;
@@ -607,9 +607,52 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
 
       if (idx < busyDays.length - 1) {
         doc.setDrawColor(238, 244, 252);
-        doc.line(p1X + 4, ry + 3.5, p1X + w1 - 4, ry + 3.5);
+        doc.line(p1X + 4, ry + 2.8, p1X + w1 - 4, ry + 2.8);
       }
     });
+  }
+
+  // 5 Stasiun Teramai (di bawah 5 Hari Tersibuk)
+  const stSectionY =
+    busyDays.length === 0 ? tblY + 16 : tblY + 7.5 + busyDays.length * 8.2 + 3;
+  doc.setDrawColor(216, 228, 246);
+  doc.line(p1X + 4, stSectionY, p1X + w1 - 4, stSectionY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.setTextColor(11, 42, 91);
+  doc.text('5 Stasiun Teramai', p1X + 4.5, stSectionY + 5.5);
+
+  if (topStations && topStations.length > 0) {
+    const maxStTotal = topStations[0].total || 1;
+    const barW = w1 - 9;
+    topStations.slice(0, 5).forEach((st, idx) => {
+      const sy = stSectionY + 11.5 + idx * 8.5;
+      if (sy + 3 > p2Y + p2H - 2) return;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.6);
+      doc.setTextColor(11, 42, 91);
+      doc.text(`${idx + 1}. ${st.name}`, p1X + 4.5, sy);
+
+      doc.setTextColor(51, 65, 85);
+      doc.text(`${N(st.total)} (${st.sharePct}%)`, p1X + w1 - 4.5, sy, {
+        align: 'right'
+      });
+
+      const fillW = Math.max(2, (barW * st.total) / maxStTotal);
+      doc.setFillColor(226, 232, 240);
+      doc.roundedRect(p1X + 4.5, sy + 1.5, barW, 1.8, 0.9, 0.9, 'F');
+      doc.setFillColor(21, 101, 216);
+      doc.roundedRect(p1X + 4.5, sy + 1.5, fillW, 1.8, 0.9, 0.9, 'F');
+    });
+  } else {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Belum ada data penumpang per stasiun pada periode posko ini.',
+      p1X + 4.5,
+      stSectionY + 11.5
+    );
   }
 
   // Panel 2: Ringkasan Operasi
@@ -679,51 +722,17 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     }).`
   ];
 
-  let ny = p2Y + 15.5;
+  let ny = p2Y + 17;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(8.1);
   doc.setTextColor(16, 34, 63);
   notes.forEach((note) => {
     doc.setFillColor(21, 101, 216);
-    doc.circle(p3X + 5.5, ny - 1, 0.8, 'F');
+    doc.circle(p3X + 5.5, ny - 1, 0.85, 'F');
     const lines = doc.splitTextToSize(note, w3 - 13) as string[];
     doc.text(lines, p3X + 8.5, ny);
-    ny += lines.length * 3.4 + 2;
+    ny += lines.length * 4.2 + 4;
   });
-
-  ny += 1.5;
-  doc.setDrawColor(216, 228, 246);
-  doc.line(p3X + 4, ny, p3X + w3 - 4, ny);
-  ny += 5;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(11, 42, 91);
-  doc.text('5 Stasiun Teramai', p3X + 4.5, ny);
-  ny += 4.8;
-
-  if (topStations && topStations.length > 0) {
-    topStations.slice(0, 5).forEach((st, idx) => {
-      if (ny > p2Y + p2H - 2) return;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
-      doc.setTextColor(16, 34, 63);
-      doc.text(`${idx + 1}. ${st.name}`, p3X + 4.5, ny);
-      doc.setTextColor(21, 101, 216);
-      doc.text(`${N(st.total)} (${st.sharePct}%)`, p3X + w3 - 4.5, ny, {
-        align: 'right'
-      });
-      ny += 4.4;
-    });
-  } else {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.4);
-    doc.setTextColor(100, 116, 139);
-    const emptyLines = doc.splitTextToSize(
-      'Belum ada data penumpang per stasiun pada periode posko ini.',
-      w3 - 9
-    ) as string[];
-    doc.text(emptyLines, p3X + 4.5, ny);
-  }
 
   // Page 2 Footer Source Box
   const srcY = p2Y + p2H + 5; // 183
