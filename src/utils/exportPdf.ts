@@ -679,41 +679,50 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     }).`
   ];
 
-  let ny = p2Y + 17;
+  let ny = p2Y + 15.5;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.1);
+  doc.setFontSize(7.6);
   doc.setTextColor(16, 34, 63);
   notes.forEach((note) => {
     doc.setFillColor(21, 101, 216);
-    doc.circle(p3X + 5.5, ny - 1, 0.85, 'F');
+    doc.circle(p3X + 5.5, ny - 1, 0.8, 'F');
     const lines = doc.splitTextToSize(note, w3 - 13) as string[];
     doc.text(lines, p3X + 8.5, ny);
-    ny += lines.length * 3.8 + 2.5;
+    ny += lines.length * 3.4 + 2;
   });
 
-  if (topStations && topStations.length > 0) {
-    ny += 1.5;
-    doc.setDrawColor(216, 228, 246);
-    doc.line(p3X + 4, ny, p3X + w3 - 4, ny);
-    ny += 5;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(11, 42, 91);
-    doc.text('5 Stasiun Teramai', p3X + 4.5, ny);
-    ny += 4.8;
+  ny += 1.5;
+  doc.setDrawColor(216, 228, 246);
+  doc.line(p3X + 4, ny, p3X + w3 - 4, ny);
+  ny += 5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(11, 42, 91);
+  doc.text('5 Stasiun Teramai', p3X + 4.5, ny);
+  ny += 4.8;
 
+  if (topStations && topStations.length > 0) {
     topStations.slice(0, 5).forEach((st, idx) => {
-      if (ny > p2Y + p2H - 3) return;
+      if (ny > p2Y + p2H - 2) return;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.6);
+      doc.setFontSize(7.5);
       doc.setTextColor(16, 34, 63);
       doc.text(`${idx + 1}. ${st.name}`, p3X + 4.5, ny);
       doc.setTextColor(21, 101, 216);
       doc.text(`${N(st.total)} (${st.sharePct}%)`, p3X + w3 - 4.5, ny, {
         align: 'right'
       });
-      ny += 4.6;
+      ny += 4.4;
     });
+  } else {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.4);
+    doc.setTextColor(100, 116, 139);
+    const emptyLines = doc.splitTextToSize(
+      'Belum ada data penumpang per stasiun pada periode posko ini.',
+      w3 - 9
+    ) as string[];
+    doc.text(emptyLines, p3X + 4.5, ny);
   }
 
   // Page 2 Footer Source Box
