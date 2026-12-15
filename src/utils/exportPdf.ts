@@ -393,19 +393,13 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
 
   if (svgElement) {
     const pngUrl = await svgToPngDataUrl(svgElement);
-    const padChart = 1.5;
+    const padChart = 1;
     const maxW = contentW - padChart * 2;
     const maxH = chartH - padChart * 2;
-    const vb = svgElement.viewBox?.baseVal;
-    const aspect = vb && vb.width > 0 && vb.height > 0 ? vb.width / vb.height : 1240 / 520;
-    let drawW = maxW;
-    let drawH = drawW / aspect;
-    if (drawH > maxH) {
-      drawH = maxH;
-      drawW = drawH * aspect;
-    }
-    const drawX = margin + (contentW - drawW) / 2;
-    const drawY = chartY + (chartH - drawH) / 2;
+    const drawW = maxW;
+    const drawH = maxH;
+    const drawX = margin + padChart;
+    const drawY = chartY + padChart;
     doc.addImage(pngUrl, 'PNG', drawX, drawY, drawW, drawH, undefined, 'FAST');
   }
 
