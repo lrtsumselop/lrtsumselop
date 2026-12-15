@@ -992,6 +992,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 : 'Belum ada hari dengan load factor >= 90%.',
               `Profil Posko aktif: ${posko.shortName} (${totalDays} hari operasional). Konfigurasi posko dapat diubah kapan saja melalui Master Data.`
             ],
+        topStations: (() => {
+          const totals = new Map<string, number>();
+          for (let d = 0; d < totalDays; d += 1) {
+            const rec = dailyMap[dateKey(posko.dayDate(d))];
+            if (!rec?.passengers) continue;
+            Object.entries(rec.passengers).forEach(([stId, val]) => {
+              const num = Number(val) || 0;
+              if (num > 0) totals.set(stId, (totals.get(stId) || 0) + num);
+            });
+          }
+          const grandTotal = Array.from(totals.values()).reduce((a, b) => a + b, 0);
+          return Array.from(totals.entries())
+            .map(([stId, total]) => ({
+              name: DEFAULT_STATIONS.find((s) => s.id === stId)?.name ?? stId,
+              total,
+              sharePct: grandTotal > 0 ? ((total / grandTotal) * 100).toFixed(1) : '0.0'
+            }))
+            .sort((a, b) => b.total - a.total)
+            .slice(0, 5);
+        })(),
         sourceText: isNataru
           ? undefined
           : `Sumber: Data ${posko.shortName} (volume penumpang, perjalanan KA, dan gangguan). Kapasitas = jumlah perjalanan x ${settings.seatsPerTrain} kursi.`,

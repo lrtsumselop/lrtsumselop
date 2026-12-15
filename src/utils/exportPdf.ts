@@ -72,6 +72,7 @@ export interface ExportPdfParams {
   subCards?: PdfSubCardItem[];
   dayLabels?: PdfDayLabel[];
   noteTexts?: string[];
+  topStations?: { name: string; total: number; sharePct: string }[];
   sourceText?: string;
   fileName?: string;
 }
@@ -172,6 +173,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     subCards,
     dayLabels,
     noteTexts,
+    topStations,
     sourceText,
     fileName
   } = params;
@@ -688,6 +690,31 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     doc.text(lines, p3X + 8.5, ny);
     ny += lines.length * 4.2 + 4;
   });
+
+  if (topStations && topStations.length > 0 && ny + 18 < p2Y + p2H) {
+    ny += 2;
+    doc.setDrawColor(216, 228, 246);
+    doc.line(p3X + 4, ny, p3X + w3 - 4, ny);
+    ny += 5.5;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
+    doc.setTextColor(11, 42, 91);
+    doc.text('5 Stasiun Teramai', p3X + 4.5, ny);
+    ny += 5.5;
+
+    topStations.slice(0, 5).forEach((st, idx) => {
+      if (ny > p2Y + p2H - 5) return;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(16, 34, 63);
+      doc.text(`${idx + 1}. ${st.name}`, p3X + 4.5, ny);
+      doc.setTextColor(21, 101, 216);
+      doc.text(`${N(st.total)} (${st.sharePct}%)`, p3X + w3 - 4.5, ny, {
+        align: 'right'
+      });
+      ny += 5.2;
+    });
+  }
 
   // Page 2 Footer Source Box
   const srcY = p2Y + p2H + 5; // 183
