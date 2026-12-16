@@ -364,7 +364,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const hasAnyTrips =
       M.k.some((k) => k > 0) || hasRenopBars || hasActualDailyTrips;
     const maxTripValue = hasRenopBars
-      ? Math.max(0, ...renopSeries, ...actualDailyTrips.map((trip) => trip.total))
+      ? Math.max(0, ...renopSeries)
       : Math.max(
           0,
           ...M.k.map((trips, day) =>
