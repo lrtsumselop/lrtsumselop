@@ -1808,31 +1808,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   );
                 })}
 
-              {layers.comp && chartData.po >= 0 && (
-                <g>
-                  <circle
-                    cx={chartData.X(chartData.po)}
-                    cy={chartData.y(O.p[chartData.po] as number)}
-                    r="4"
-                    fill="#e6a700"
-                    stroke="#ffffff"
-                    strokeWidth="1.4"
-                  />
-                  <text
-                    x={chartData.X(chartData.po)}
-                    y={chartData.y(O.p[chartData.po] as number) + 16}
-                    textAnchor="middle"
-                    fontSize="9.2"
-                    fontWeight="800"
-                    fill="#9a6b00"
-                    stroke="#ffffff"
-                    strokeWidth="3.5"
-                    paintOrder="stroke"
-                  >
-                    {N(O.p[chartData.po] as number)}
-                  </text>
-                </g>
-              )}
+              {layers.comp &&
+                O.p.map((v, d) => {
+                  if (v == null) return null;
+                  const cy = chartData.y(v);
+                  const isPeak = d === chartData.po;
+                  const dy = cy > chartData.T + chartData.H - 22 ? -9 : 13;
+                  return (
+                    <g key={`comp-pt-${d}`}>
+                      <circle
+                        cx={chartData.X(d)}
+                        cy={cy}
+                        r={isPeak ? 4 : 2.6}
+                        fill="#e6a700"
+                        stroke="#ffffff"
+                        strokeWidth="1.3"
+                      />
+                      <text
+                        x={chartData.X(d)}
+                        y={cy + dy}
+                        textAnchor="middle"
+                        fontSize={isPeak ? '9.2' : '8'}
+                        fontWeight="800"
+                        fill="#d99b00"
+                        stroke="#ffffff"
+                        strokeWidth="3.5"
+                        paintOrder="stroke"
+                      >
+                        {N(v)}
+                      </text>
+                    </g>
+                  );
+                })}
 
               {M.p.map((v, d) => {
                 if (v == null) return null;
