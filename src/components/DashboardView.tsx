@@ -92,6 +92,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     cap: true,
     bar: true
   });
+  const [showLabelMain, setShowLabelMain] = useState(true);
+  const [showLabelPred, setShowLabelPred] = useState(true);
+  const [showLabelComp, setShowLabelComp] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -1102,6 +1105,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#334155] bg-[#f8fbff] border border-[#dce8f8] rounded-lg px-2.5 py-1.5">
+          <span className="font-bold text-[#0b2a5b]">Nominal:</span>
+          <label className="inline-flex items-center gap-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showLabelMain}
+              onChange={(e) => setShowLabelMain(e.target.checked)}
+            />
+            <span>Realisasi</span>
+          </label>
+          <label className="inline-flex items-center gap-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showLabelPred}
+              onChange={(e) => setShowLabelPred(e.target.checked)}
+            />
+            <span>Prediksi</span>
+          </label>
+          <label className="inline-flex items-center gap-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showLabelComp}
+              onChange={(e) => setShowLabelComp(e.target.checked)}
+            />
+            <span>Pembanding</span>
+          </label>
+        </div>
+
         <div className="hint dashboard-export">
           <button
             type="button"
@@ -1791,19 +1822,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
-                      <text
-                        x={chartData.X(d)}
-                        y={cy + dy}
-                        textAnchor="middle"
-                        fontSize={isPeak ? '10' : '8.2'}
-                        fontWeight="800"
-                        fill="#a855f7"
-                        stroke="#ffffff"
-                        strokeWidth="3.5"
-                        paintOrder="stroke"
-                      >
-                        {N(v)}
-                      </text>
+                      {showLabelPred && (
+                        <text
+                          x={chartData.X(d)}
+                          y={cy + dy}
+                          textAnchor="middle"
+                          fontSize={isPeak ? '10' : '8.2'}
+                          fontWeight="800"
+                          fill="#a855f7"
+                          stroke="#ffffff"
+                          strokeWidth="3.5"
+                          paintOrder="stroke"
+                        >
+                          {N(v)}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
@@ -1824,19 +1857,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
-                      <text
-                        x={chartData.X(d)}
-                        y={cy + dy}
-                        textAnchor="middle"
-                        fontSize={isPeak ? '9.2' : '8'}
-                        fontWeight="800"
-                        fill="#d99b00"
-                        stroke="#ffffff"
-                        strokeWidth="3.5"
-                        paintOrder="stroke"
-                      >
-                        {N(v)}
-                      </text>
+                      {showLabelComp && (
+                        <text
+                          x={chartData.X(d)}
+                          y={cy + dy}
+                          textAnchor="middle"
+                          fontSize={isPeak ? '9.2' : '8'}
+                          fontWeight="800"
+                          fill="#d99b00"
+                          stroke="#ffffff"
+                          strokeWidth="3.5"
+                          paintOrder="stroke"
+                        >
+                          {N(v)}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
@@ -1863,19 +1898,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       stroke="#ffffff"
                       strokeWidth="1.5"
                     />
-                    <text
-                      x={chartData.X(d)}
-                      y={cy + dy}
-                      textAnchor="middle"
-                      fontSize={isPeak ? '10' : '8.4'}
-                      fontWeight={isPeak ? '800' : '700'}
-                      fill="#1749f5"
-                      stroke="#ffffff"
-                      strokeWidth="3.5"
-                      paintOrder="stroke"
-                    >
-                      {N(v)}
-                    </text>
+                    {showLabelMain && (
+                      <text
+                        x={chartData.X(d)}
+                        y={cy + dy}
+                        textAnchor="middle"
+                        fontSize={isPeak ? '10' : '8.4'}
+                        fontWeight={isPeak ? '800' : '700'}
+                        fill="#1749f5"
+                        stroke="#ffffff"
+                        strokeWidth="3.5"
+                        paintOrder="stroke"
+                      >
+                        {N(v)}
+                      </text>
+                    )}
                   </g>
                 );
               })}
