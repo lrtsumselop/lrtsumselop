@@ -310,9 +310,9 @@ export const RekapView: React.FC<RekapViewProps> = ({
       dt: t && t.dt ? String(t.dt) : ''
     });
 
-    setIncClass(classifications[0]?.name || '');
+    setIncClass('');
     setIncTime('');
-    setIncLoc(stations[0]?.name || '');
+    setIncLoc('');
     setIncTrain('');
     setIncDesc('');
     setModal(
@@ -2148,6 +2148,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
                           value={incClass}
                           onChange={(e) => setIncClass(e.target.value)}
                         >
+                          <option value="" disabled hidden>-</option>
                           {classifications.map((c) => (
                             <option key={c.id} value={c.name}>
                               {c.name}
@@ -2171,6 +2172,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
                           value={incLoc}
                           onChange={(e) => setIncLoc(e.target.value)}
                         >
+                          <option value="" disabled hidden>-</option>
                           {stations.map((s) => (
                             <option key={s.id} value={s.name}>
                               {s.name}

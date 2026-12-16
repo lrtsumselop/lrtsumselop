@@ -70,11 +70,9 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
     dt: ''
   });
 
-  const [incClass, setIncClass] = useState<string>(
-    classifications[0]?.name || 'Sarana'
-  );
+  const [incClass, setIncClass] = useState<string>('');
   const [incTime, setIncTime] = useState<string>('');
-  const [incLoc, setIncLoc] = useState<string>(stations[0]?.name || '');
+  const [incLoc, setIncLoc] = useState<string>('');
   const [incTrain, setIncTrain] = useState<string>('');
   const [incDesc, setIncDesc] = useState<string>('');
   const [incFollowUp, setIncFollowUp] = useState<string>('');
@@ -83,22 +81,6 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
   useEffect(() => {
     setSelectedDate(defaultDate);
   }, [defaultDate]);
-
-  // Sync dropdown defaults if master lists change
-  useEffect(() => {
-    if (
-      classifications.length &&
-      !classifications.some((c) => c.name === incClass)
-    ) {
-      setIncClass(classifications[0].name);
-    }
-  }, [classifications, incClass]);
-
-  useEffect(() => {
-    if (stations.length && !stations.some((s) => s.name === incLoc)) {
-      setIncLoc(stations[0].name);
-    }
-  }, [stations, incLoc]);
 
   // Populate fields when date or dailyMap updates
   useEffect(() => {
@@ -250,21 +232,21 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
         await saveDailyRecord(selectedDate, nextPax, nextTrip);
       }
 
-      if (showGg && incDesc.trim()) {
-        await createIncident({
+      if (showGg && (incDesc.trim() || incClass === 'Tidak Ada')) {
+        const noIncidentAlreadySaved = incidents.some((item) => item.date === selectedDate && item.classification === 'Tidak Ada');
+        if (incClass !== 'Tidak Ada' || !noIncidentAlreadySaved) await createIncident({
           date: selectedDate,
-          classification:
-            incClass || classifications[0]?.name || 'Lain-lain',
-          time: incTime,
-          location: incLoc || stations[0]?.name || '-',
-          trainNo: incTrain,
-          description: incDesc.trim(),
-          followUp: incFollowUp.trim()
+          classification: incClass === 'Tidak Ada' ? 'Tidak Ada' : (incClass || classifications[0]?.name || 'Lain-lain'),
+          time: incClass === 'Tidak Ada' ? '' : incTime,
+          location: incClass === 'Tidak Ada' ? '-' : (incLoc || stations[0]?.name || '-'),
+          trainNo: incClass === 'Tidak Ada' ? '' : incTrain,
+          description: incClass === 'Tidak Ada' ? 'Tidak ada gangguan pada tanggal ini.' : incDesc.trim(),
+          followUp: incClass === 'Tidak Ada' ? '' : incFollowUp.trim()
         });
         setIncDesc('');
         setIncFollowUp('');
         setIncTrain('');
-        savedCount++;
+        if (incClass !== 'Tidak Ada' || !noIncidentAlreadySaved) savedCount++;
       }
 
       const hasPassengerData = Object.keys(nextPax).length > 0;
@@ -412,11 +394,13 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
                 value={incClass}
                 onChange={(e) => setIncClass(e.target.value)}
               >
+                <option value="" disabled hidden>-</option>
                 {classifications.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
                   </option>
                 ))}
+                <option value="Tidak Ada">Tidak Ada</option>
               </select>
             </div>
             <div>
@@ -426,6 +410,7 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
                 className="nataru-input"
                 value={incTime}
                 onChange={(e) => setIncTime(e.target.value)}
+                disabled={incClass === 'Tidak Ada'}
               />
             </div>
             <div>
@@ -434,7 +419,9 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
                 className="nataru-select"
                 value={incLoc}
                 onChange={(e) => setIncLoc(e.target.value)}
+                disabled={incClass === 'Tidak Ada'}
               >
+                <option value="" disabled hidden>-</option>
                 {stations.map((s) => (
                   <option key={s.id} value={s.name}>
                     {s.name}
@@ -450,6 +437,7 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
                 placeholder="mis. KA 125"
                 value={incTrain}
                 onChange={(e) => setIncTrain(e.target.value)}
+                disabled={incClass === 'Tidak Ada'}
               />
             </div>
           </div>
@@ -462,6 +450,7 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
               placeholder="Tuliskan uraian gangguan (isi bila ada gangguan baru)..."
               value={incDesc}
               onChange={(e) => setIncDesc(e.target.value)}
+              disabled={incClass === 'Tidak Ada'}
             />
           </div>
 
@@ -473,6 +462,7 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
               placeholder="Tindakan penanganan..."
               value={incFollowUp}
               onChange={(e) => setIncFollowUp(e.target.value)}
+              disabled={incClass === 'Tidak Ada'}
             />
           </div>
 
