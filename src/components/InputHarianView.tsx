@@ -233,12 +233,17 @@ export const InputHarianView: React.FC<InputHarianViewProps> = ({
       }
 
       if (showGg && (incDesc.trim() || incClass === 'Tidak Ada')) {
+        if (incClass !== 'Tidak Ada' && (!incClass || !incLoc)) {
+          onToast('Pilih klasifikasi dan lokasi gangguan terlebih dahulu');
+          setSaving(false);
+          return;
+        }
         const noIncidentAlreadySaved = incidents.some((item) => item.date === selectedDate && item.classification === 'Tidak Ada');
         if (incClass !== 'Tidak Ada' || !noIncidentAlreadySaved) await createIncident({
           date: selectedDate,
-          classification: incClass === 'Tidak Ada' ? 'Tidak Ada' : (incClass || classifications[0]?.name || 'Lain-lain'),
+          classification: incClass === 'Tidak Ada' ? 'Tidak Ada' : incClass,
           time: incClass === 'Tidak Ada' ? '' : incTime,
-          location: incClass === 'Tidak Ada' ? '-' : (incLoc || stations[0]?.name || '-'),
+          location: incClass === 'Tidak Ada' ? '-' : incLoc,
           trainNo: incClass === 'Tidak Ada' ? '' : incTrain,
           description: incClass === 'Tidak Ada' ? 'Tidak ada gangguan pada tanggal ini.' : incDesc.trim(),
           followUp: incClass === 'Tidak Ada' ? '' : incFollowUp.trim()

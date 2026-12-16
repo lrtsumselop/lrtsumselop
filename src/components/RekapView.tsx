@@ -422,6 +422,10 @@ export const RekapView: React.FC<RekapViewProps> = ({
   };
 
   const handleAddModalIncident = async (targetKey: string) => {
+    if (!incClass || !incLoc) {
+      onToast('Pilih klasifikasi dan lokasi gangguan terlebih dahulu');
+      return;
+    }
     if (!incDesc.trim()) {
       onToast('Isi uraian gangguan');
       return;
@@ -430,9 +434,9 @@ export const RekapView: React.FC<RekapViewProps> = ({
     try {
       await createIncident({
         date: targetKey,
-        classification: incClass || classifications[0]?.name || 'Lain-lain',
+        classification: incClass,
         time: incTime,
-        location: incLoc || stations[0]?.name || '-',
+        location: incLoc,
         trainNo: incTrain,
         description: incDesc.trim(),
         followUp: ''
