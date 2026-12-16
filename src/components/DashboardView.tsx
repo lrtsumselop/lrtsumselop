@@ -1846,7 +1846,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       cx={chartData.X(d)}
                       cy={cy}
                       r={isPeak ? 4.4 : 3.1}
-                      fill="#0b2a5b"
+                      fill="#1749f5"
                       stroke="#ffffff"
                       strokeWidth="1.5"
                     />
