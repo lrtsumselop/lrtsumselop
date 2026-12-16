@@ -1562,8 +1562,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {layers.bar && !chartData.hasRenopBars &&
                 M.k.map((k, d) => {
                   if (k <= 0) return null;
-                  const rg = M.rg[d] ?? k;
-                  const tb = M.tb[d] ?? 0;
+                  const rg = M.rg[d] ?? renopReguler[d] ?? k;
+                  const tb = M.tb[d] ?? renopTambahan[d] ?? Math.max(0, k - rg);
                   const baseBottom = chartData.T + chartData.H;
                   const yRgTop = chartData.yk(rg);
                   const yTotTop = chartData.yk(rg + tb);
