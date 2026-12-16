@@ -422,7 +422,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       },
       {
         type: 'line' as const,
-        color: '#3574dc',
+        color: '#a855f7',
         label: `Prediksi Volpen ${mainYear}`,
         dash: '7 5',
         key: 'pred' as const
@@ -1711,7 +1711,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <path
                     d={chartData.predPath}
                     fill="none"
-                    stroke="#3574dc"
+                    stroke="#a855f7"
                     strokeWidth="2.5"
                     strokeDasharray="7 5"
                     strokeLinecap="round"
@@ -1787,7 +1787,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         cx={chartData.X(d)}
                         cy={cy}
                         r={isPeak ? 4 : 2.8}
-                        fill="#3574dc"
+                        fill="#a855f7"
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
@@ -1797,7 +1797,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         textAnchor="middle"
                         fontSize={isPeak ? '10' : '8.2'}
                         fontWeight="800"
-                        fill="#3574dc"
+                        fill="#a855f7"
                         stroke="#ffffff"
                         strokeWidth="3.5"
                         paintOrder="stroke"
@@ -1862,7 +1862,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       textAnchor="middle"
                       fontSize={isPeak ? '10' : '8.4'}
                       fontWeight={isPeak ? '800' : '700'}
-                      fill="#0b2a5b"
+                      fill="#1749f5"
                       stroke="#ffffff"
                       strokeWidth="3.5"
                       paintOrder="stroke"
