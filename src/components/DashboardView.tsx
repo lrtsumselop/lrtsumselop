@@ -193,7 +193,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   // When a workbook has been imported for the selected year, its PERKA and
   // capacity series are the infographic source as well.
-  const renopPlan = hasHistYear ? undefined : configuredRenopPlan;
+  const renopPlan = configuredRenopPlan;
   const renopSeries = renopPlan?.k ?? [];
   const renopReguler = renopPlan?.rg ?? [];
   const renopTambahan = renopPlan?.tb ?? [];
