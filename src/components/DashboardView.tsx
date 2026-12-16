@@ -7,6 +7,7 @@ import {
   buildSeries,
   catmullRomPath,
   dateKey,
+  DEFAULT_CLASSIFICATIONS,
   DEFAULT_STATIONS,
   getEffectiveDecPrePosko,
   getLebaranStartOffset,
@@ -421,7 +422,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       },
       {
         type: 'line' as const,
-        color: '#4d88e5',
+        color: '#3574dc',
         label: `Prediksi Volpen ${mainYear}`,
         dash: '7 5',
         key: 'pred' as const
@@ -588,7 +589,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       (x) => x.date >= startKey && x.date <= endKey
     ).filter((x) => x.classification !== 'Tidak Ada');
     const byClass: Record<string, number> = {};
+    DEFAULT_CLASSIFICATIONS.forEach((cls) => {
+      byClass[cls.name] = 0;
+    });
     seasonIncidents.forEach((x) => {
+      if (x.classification === 'Tidak Ada') return;
       byClass[x.classification] = (byClass[x.classification] || 0) + 1;
     });
 
@@ -1705,7 +1710,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <path
                     d={chartData.predPath}
                     fill="none"
-                    stroke="#4d88e5"
+                    stroke="#3574dc"
                     strokeWidth="2.5"
                     strokeDasharray="7 5"
                     strokeLinecap="round"
@@ -1781,7 +1786,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         cx={chartData.X(d)}
                         cy={cy}
                         r={isPeak ? 4 : 2.8}
-                        fill="#4d88e5"
+                        fill="#3574dc"
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
@@ -1791,7 +1796,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         textAnchor="middle"
                         fontSize={isPeak ? '10' : '8.2'}
                         fontWeight="800"
-                        fill="#4d88e5"
+                        fill="#3574dc"
                         stroke="#ffffff"
                         strokeWidth="3.5"
                         paintOrder="stroke"
