@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { dateKey, getLebaranStartOffset } from '../constants/initialData';
-import { resetAllPoskoConfigurations, savePoskoConfiguration, subscribePoskoPlan } from '../services/firestoreService';
+import { deletePoskoConfiguration, resetAllPoskoConfigurations, savePoskoConfiguration, subscribePoskoPlan } from '../services/firestoreService';
 import { MainSettings, OperatingPlan, PlannedDay, PoskoConfig, PoskoConfigMap, PoskoConfigType } from '../types';
 
 interface MultiPoskoConfigViewProps {
@@ -248,6 +248,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
     const firstPhase = Math.round(Number(phase1Days));
     const secondPhase = Math.round(Number(phase2Days));
     const missingRequired = [
+      !Number.isInteger(year) || year < 2000 || year > 2100,
       !title.trim(),
       !validRange,
       !Number.isInteger(Number(duration)) || total < 7 || total > 45,
@@ -345,10 +346,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
     if (config.type === 'nataru') return `Nataru ${config.year}/${config.year + 1}`;
     return `Lebaran ${config.year}`;
   };
-  const yearOptions = useMemo(() => Array.from(new Set([
-    ...Object.values(configs).map((config) => config.year),
-    ...Array.from({ length: 16 }, (_, index) => Math.min(2100, Math.max(2000, new Date().getFullYear() - 5 + index)))
-  ])).sort((a, b) => a - b), [configs]);
+  const newYearForType = Math.min(2100, Math.max(new Date().getFullYear(), ...existingForType.map((config) => config.year)) + 1);
 
   return (
     <div className="box">
@@ -403,7 +401,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
                 setEventName(`event_${Date.now().toString(36)}`);
                 setTitle(defaults(type, year).title);
               }
-              setYear(new Date().getFullYear());
+              setYear(newYearForType);
               return;
             }
             const chosen = configs[event.target.value];
@@ -420,7 +418,11 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
         <div>
           <label className="field-label">{type === 'regular' ? 'Tahun posko' : 'Tahun/periode awal'}</label>
           <select className="nataru-input" value={year} onChange={(event) => setYear(Number(event.target.value))}>
-            {yearOptions.map((value) => <option key={value} value={value}>{value}{type === 'nataru' ? `/${value + 1}` : ''}</option>)}
+            {Array.from({ length: 17 }, (_, i) => 2019 + i).map((y) => (
+              <option key={y} value={y}>
+                {type === 'nataru' ? `${y}/${y + 1}` : y}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -459,6 +461,10 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div><h3 className="m-0 text-[#0b2a5b]">3. Rencana Operasi &amp; Kapasitas</h3><p className="text-xs text-[#5c6f8c] mb-0">Total Renop dihitung otomatis: Reguler + Tambahan. Tanggal mengikuti rentang di atas.</p></div>
           <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn sec" onClick={() => {
+              setRows(days.map((date) => ({ date, regular: 0, additional: 0, capacity: 0 })));
+              setRowsPoskoId(poskoId);
+            }} disabled={!days.length || busy}>Isi 0 untuk semua tanggal</button>
             {legacyTypeMatches(type, settings) && !existing && <button type="button" className="btn sec" onClick={importLegacyProfile}>Muat profil lama untuk ditinjau</button>}
             {legacyPlan && <button type="button" className="btn sec" onClick={importLegacy} disabled={!days.length}>Muat Renop lama untuk ditinjau</button>}
           </div>
@@ -494,6 +500,95 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
           <div className={missingCells ? 'text-amber-800' : 'text-emerald-700'}>{missingCells ? `${missingCells} nilai Renop/Kapasitas belum diisi; isi 0 hanya bila memang nihil.` : 'Semua nilai Renop dan kapasitas sudah terisi.'}</div>
         </div>
         <button type="button" className="btn" disabled={busy || loadingRows || !days.length} onClick={save}><span className="mi">{busy ? 'progress_activity' : 'save'}</span>{busy ? 'Menyimpan & mengaktifkan…' : 'Simpan & Aktifkan Posko'}</button>
+      </div>
+
+      <div className="mt-6 p-4 rounded-xl bg-white border border-[#dce8f8]">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="m-0 text-[#0b2a5b] text-sm font-bold flex items-center gap-1.5">
+            <span className="mi text-[18px] text-[#1565d8]">table_rows</span>
+            Daftar Konfigurasi {TYPE_NAMES[type]} Tersimpan ({Object.values(configs).filter((c) => c.type === type).length})
+          </h3>
+        </div>
+        {Object.values(configs).filter((c) => c.type === type).length === 0 ? (
+          <p className="text-sm text-[#5c6f8c] m-0">Belum ada konfigurasi {TYPE_NAMES[type]} yang tersimpan.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="bg-[#f7faff] text-[#5c6f8c] text-xs uppercase text-left border-b border-[#dce8f8]">
+                  <th className="p-2.5">Jenis</th>
+                  <th className="p-2.5">Tahun &amp; Periode</th>
+                  <th className="p-2.5">Status</th>
+                  <th className="p-2.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.values(configs)
+                  .filter((c) => c.type === type)
+                  .sort((a, b) => b.year - a.year || a.type.localeCompare(b.type))
+                  .map((cfg) => {
+                    const isActive = cfg.id === selectedPoskoId;
+                    const yearText = cfg.type === 'nataru' ? `${cfg.year}/${cfg.year + 1}` : String(cfg.year);
+                    return (
+                      <tr key={cfg.id} className="border-b border-[#eef4fc] hover:bg-[#f8fbff]">
+                        <td className="p-2.5 font-semibold text-[#0b2a5b]">{TYPE_NAMES[cfg.type]}</td>
+                        <td className="p-2.5 text-[#334155]">
+                          <div className="font-semibold">{yearText}</div>
+                          <div className="text-xs text-[#64748b]">
+                            {dateLabel(cfg.startDate)} – {dateLabel(cfg.endDate)}
+                          </div>
+                        </td>
+                        <td className="p-2.5">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
+                              isActive ? 'bg-[#e6f4ea] text-[#137333]' : 'bg-[#f1f5f9] text-[#64748b]'
+                            }`}
+                          >
+                            {isActive ? 'AKTIF' : 'NONAKTIF'}
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            className="btn sec"
+                            style={{ padding: '4px 10px', fontSize: 12 }}
+                            onClick={() => {
+                              setType(cfg.type);
+                              setYear(cfg.year);
+                              if (cfg.type === 'regular') {
+                                setEventName(cfg.id.slice(`regular_${cfg.year}_`.length));
+                              }
+                              onSelectPosko(cfg.id);
+                              onToast(`Memuat ${TYPE_NAMES[cfg.type]} ${yearText}`);
+                            }}
+                          >
+                            {isActive ? 'Edit' : 'Aktifkan'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn sec"
+                            style={{ padding: '4px 10px', fontSize: 12, color: '#c62828', borderColor: '#f5c6cb' }}
+                            onClick={async () => {
+                              if (!window.confirm(`Hapus konfigurasi ${TYPE_NAMES[cfg.type]} ${yearText}?`)) return;
+                              try {
+                                await deletePoskoConfiguration(cfg.id);
+                                if (isActive) onSelectPosko('__legacy__');
+                                onToast(`Konfigurasi ${TYPE_NAMES[cfg.type]} ${yearText} dihapus`);
+                              } catch (err) {
+                                onToast(err instanceof Error ? err.message : 'Gagal menghapus konfigurasi');
+                              }
+                            }}
+                          >
+                            Hapus
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
       {confirmReset && <div className="md" onClick={(event) => { if (event.target === event.currentTarget && !resetting) setConfirmReset(false); }}>
         <div className="mb">

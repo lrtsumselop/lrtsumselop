@@ -271,6 +271,24 @@ export const RekapView: React.FC<RekapViewProps> = ({
       setHistoryPassengerInput(seasonSeries.p[dayIndex] == null ? '' : String(seasonSeries.p[dayIndex]));
       setHistoryTripsInput(String(seasonSeries.k[dayIndex] ?? 0));
       setHistoryCapacityInput(String(seasonSeries.capacity[dayIndex] ?? 0));
+
+      const rec = dailyMap[targetKey];
+      const pMap: Record<string, string> = {};
+      stations.forEach((st) => {
+        const val = rec?.passengers?.[st.id] ?? rec?.passengers?.[st.name];
+        pMap[st.id] = val != null && val !== 0 ? String(val) : '';
+      });
+      setFormPassengers(pMap);
+
+      const t = rec?.trip;
+      setFormTrip({
+        sa: t && t.sa ? String(t.sa) : '',
+        rg: t && t.rg ? String(t.rg) : '',
+        tb: t && t.tb ? String(t.tb) : '',
+        bt: t && t.bt ? String(t.bt) : '',
+        dt: t && t.dt ? String(t.dt) : ''
+      });
+
       setModal({ type: 'edit', dateKey: targetKey });
       return;
     }
@@ -1474,7 +1492,11 @@ export const RekapView: React.FC<RekapViewProps> = ({
                       <td className="nw">{periodLabelForDay(row.d)}</td>
                     )}
                     <td>
-                      {posko.dayShort(row.d)} {row.dtObj.getFullYear()}
+                      {row.dtObj.toLocaleDateString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric'
+                      })}
                     </td>
                     <td>{HR[row.dtObj.getDay()]}</td>
                     <td>{posko.dayHLabel(row.d)}</td>
@@ -1542,7 +1564,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
                           className="ib"
                           style={{ marginLeft: 0 }}
                           title="Edit data historis"
-                          aria-label={`Edit data historis ${posko.dayShort(row.d)} ${row.dtObj.getFullYear()}`}
+                          aria-label={`Edit data historis ${row.dtObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}`}
                           onClick={() => openEditOrNew('edit', row.k)}
                         >
                           <span className="mi">edit</span>

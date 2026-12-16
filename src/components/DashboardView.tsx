@@ -586,7 +586,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const endKey = posko.dateConfigured ? dateKey(posko.endDate) : '';
     const seasonIncidents = incidents.filter(
       (x) => x.date >= startKey && x.date <= endKey
-    );
+    ).filter((x) => x.classification !== 'Tidak Ada');
     const byClass: Record<string, number> = {};
     seasonIncidents.forEach((x) => {
       byClass[x.classification] = (byClass[x.classification] || 0) + 1;
@@ -2324,12 +2324,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span>Gangguan tercatat</span>
                 <b>{panelData.seasonIncidents.length}</b>
               </div>
-              {Object.entries(panelData.byClass).map(([cls, count]) => (
-                <div className="kv sub" key={cls}>
-                  <span>· {cls}</span>
-                  <b>{count}</b>
-                </div>
-              ))}
             </div>
 
             <div className="pn">
@@ -2439,6 +2433,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 );
               })()}
+            </div>
+            <div className="pn">
+              <h3>
+                <span className="mi">warning</span>Rekapitulasi Gangguan
+              </h3>
+              <table className="nataru-table" style={{ width: '100%', fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th>Klasifikasi</th>
+                    <th className="r">Jumlah</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(panelData.byClass).length ? (
+                    Object.entries(panelData.byClass).map(([cls, count]) => (
+                      <tr key={cls}>
+                        <td style={{ padding: '6px 4px' }}>{cls}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700 }}>
+                          {count}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={2} style={{ padding: '6px 4px', color: '#526b8c' }}>
+                        Tidak ada gangguan tercatat.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

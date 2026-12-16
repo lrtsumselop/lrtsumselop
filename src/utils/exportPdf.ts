@@ -226,7 +226,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   doc.setTextColor(225, 238, 255);
   doc.text(
     reportSubtitle ||
-      `Periode 11 Desember ${mainYear} s.d. 11 Januari ${mainYear + 1}  |  Pembanding Tahun ${compYear}`,
+    `Periode 11 Desember ${mainYear} s.d. 11 Januari ${mainYear + 1}  |  Pembanding Tahun ${compYear}`,
     margin + 6,
     hdY + 13.5
   );
@@ -237,9 +237,9 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     (lastIdx < 0
       ? `Data realisasi belum tersedia (Proyeksi ${mainYear})`
       : `Realisasi s.d. ${dm(mainYear, lastIdx)} ${seasonDate(
-          mainYear,
-          lastIdx
-        ).getFullYear()}`);
+        mainYear,
+        lastIdx
+      ).getFullYear()}`);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   const tagW = Math.max(58, doc.getTextWidth(tagText) + 8);
@@ -378,7 +378,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   doc.setTextColor(92, 111, 140);
   doc.text(
     footnoteText ||
-      'Ket: *) Periode kondisi normal adalah 11 s.d. 17 Desember (rerata harian Pra Nataru tahun utama).',
+    'Ket: *) Periode kondisi normal adalah 11 s.d. 17 Desember (rerata harian Pra Nataru tahun utama).',
     margin + 1,
     footY
   );
@@ -418,7 +418,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   doc.setFontSize(11);
   doc.text(
     p2HeaderTitle ||
-      `Ringkasan Operasi & Analisis - Angkutan Natal ${mainYear} & Tahun Baru ${mainYear + 1}`,
+    `Ringkasan Operasi & Analisis - Angkutan Natal ${mainYear} & Tahun Baru ${mainYear + 1}`,
     margin + 5,
     15.3
   );
@@ -427,7 +427,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   doc.setTextColor(215, 232, 255);
   doc.text(
     p2HeaderSubtitle ||
-      `Periode 11 Des ${mainYear} s.d. 11 Jan ${mainYear + 1} | Pembanding ${compYear}`,
+    `Periode 11 Des ${mainYear} s.d. 11 Jan ${mainYear + 1} | Pembanding ${compYear}`,
     margin + contentW - 5,
     15.3,
     { align: 'right' }
@@ -442,11 +442,10 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
       value: pascaTotal != null ? `${N(pascaTotal)} pnp` : '-',
       meta:
         pascaAvg != null
-          ? `Rerata ${N(pascaAvg)}/hari${
-              pascaYoY != null
-                ? ` | ${pascaYoY >= 0 ? '+' : ''}${pascaYoY.toFixed(1)}% vs ${compYear}`
-                : ''
-            }`
+          ? `Rerata ${N(pascaAvg)}/hari${pascaYoY != null
+            ? ` | ${pascaYoY >= 0 ? '+' : ''}${pascaYoY.toFixed(1)}% vs ${compYear}`
+            : ''
+          }`
           : 'Belum ada data',
       rgb: [11, 42, 91]
     },
@@ -455,11 +454,11 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
       value:
         lastDayVsPrevPct != null
           ? `${lastDayVsPrevPct >= 0 ? '+' : '-'}${Math.abs(
-              lastDayVsPrevPct
-            ).toLocaleString('id-ID', {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1
-            })}%`
+            lastDayVsPrevPct
+          ).toLocaleString('id-ID', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1
+          })}%`
           : '-',
       meta:
         lastDayDiff != null
@@ -469,8 +468,8 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
         lastDayVsPrevPct == null
           ? [11, 42, 91]
           : lastDayVsPrevPct >= 0
-          ? [15, 157, 88]
-          : [229, 56, 59]
+            ? [15, 157, 88]
+            : [229, 56, 59]
     },
     {
       label: `KUMULATIF BULAN DES ${mainYear}`,
@@ -511,34 +510,65 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   });
 
   const p2Y = 44;
-  const p2H = 134;
+  const p2H = 68;
+  const stationPanelY = p2Y + 72;
+  const stationPanelH = 58;
   const pGap = 5;
   const pAvailW = contentW - pGap * 2;
   const w1 = (pAvailW * 1.25) / 3.25;
   const w2 = (pAvailW * 1.0) / 3.25;
   const w3 = (pAvailW * 1.0) / 3.25;
 
-  const drawPanelFrame = (x: number, w: number, title: string) => {
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(207, 224, 245);
-    doc.setLineWidth(0.4);
-    doc.roundedRect(x, p2Y, w, p2H, 2.5, 2.5, 'FD');
+  const drawPanelIcon = (icon: 'leaderboard' | 'insights' | 'lightbulb' | 'warning', x: number, y: number) => {
+    doc.setDrawColor(21, 101, 216);
+    doc.setFillColor(21, 101, 216);
+    doc.setLineWidth(0.35);
+    if (icon === 'leaderboard') {
+      doc.rect(x, y + 1.4, 0.85, 2.0, 'F');
+      doc.rect(x + 1.15, y + 0.3, 0.85, 3.1, 'F');
+      doc.rect(x + 2.3, y + 0.9, 0.85, 2.5, 'F');
+    } else if (icon === 'insights') {
+      doc.line(x, y + 3.1, x + 1.0, y + 1.8);
+      doc.line(x + 1.0, y + 1.8, x + 2.0, y + 2.3);
+      doc.line(x + 2.0, y + 2.3, x + 3.1, y + 0.5);
+      [[x, y + 3.1], [x + 1.0, y + 1.8], [x + 2.0, y + 2.3], [x + 3.1, y + 0.5]].forEach(([cx, cy]) => doc.circle(cx, cy, 0.3, 'F'));
+    } else if (icon === 'lightbulb') {
+      doc.circle(x + 1.55, y + 1.4, 1.25, 'S');
+      doc.line(x + 1.0, y + 2.6, x + 2.1, y + 2.6);
+      doc.line(x + 1.1, y + 3.1, x + 2.0, y + 3.1);
+    } else {
+      doc.triangle(x + 1.6, y + 0.3, x + 0.1, y + 3.3, x + 3.1, y + 3.3, 'S');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(4.4);
+      doc.text('!', x + 1.6, y + 2.85, { align: 'center' });
+    }
+  };
 
+  const drawPanelHeader = (x: number, y: number, w: number, title: string, icon: 'leaderboard' | 'insights' | 'lightbulb' | 'warning') => {
     doc.setFillColor(247, 250, 255);
-    doc.roundedRect(x, p2Y, w, 10, 2.5, 2.5, 'F');
-    doc.rect(x, p2Y + 6, w, 4, 'F');
     doc.setDrawColor(207, 224, 245);
-    doc.line(x, p2Y + 10, x + w, p2Y + 10);
-
+    doc.roundedRect(x, y, w, 10, 2.5, 2.5, 'F');
+    doc.rect(x, y + 6, w, 4, 'F');
+    doc.line(x, y + 10, x + w, y + 10);
+    drawPanelIcon(icon, x + 4.0, y + 3.2);
     doc.setTextColor(11, 42, 91);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
-    doc.text(title, x + 4.5, p2Y + 6.5);
+    doc.text(title, x + 8.6, y + 6.4);
+  };
+
+  const drawPanelFrame = (x: number, y: number, w: number, h: number, title: string, icon: 'leaderboard' | 'insights' | 'lightbulb' | 'warning') => {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(207, 224, 245);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
+
+    drawPanelHeader(x, y, w, title, icon);
   };
 
   // Panel 1: 5 Hari Tersibuk
   const p1X = margin;
-  drawPanelFrame(p1X, w1, '5 Hari Tersibuk');
+  drawPanelFrame(p1X, p2Y, w1, p2H, '5 Hari Tersibuk', 'leaderboard');
 
   const tblY = p2Y + 16;
   doc.setFont('helvetica', 'bold');
@@ -567,10 +597,10 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
         lf == null
           ? [143, 180, 230]
           : lf >= 90
-          ? [229, 56, 59]
-          : lf >= 70
-          ? [21, 101, 216]
-          : [79, 179, 246];
+            ? [229, 56, 59]
+            : lf >= 70
+              ? [21, 101, 216]
+              : [79, 179, 246];
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.2);
@@ -612,52 +642,9 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
     });
   }
 
-  // 5 Stasiun Teramai (di bawah 5 Hari Tersibuk)
-  const stSectionY =
-    busyDays.length === 0 ? tblY + 16 : tblY + 7.5 + busyDays.length * 8.2 + 3;
-  doc.setDrawColor(216, 228, 246);
-  doc.line(p1X + 4, stSectionY, p1X + w1 - 4, stSectionY);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.8);
-  doc.setTextColor(11, 42, 91);
-  doc.text('5 Stasiun Teramai', p1X + 4.5, stSectionY + 5.5);
-
-  if (topStations && topStations.length > 0) {
-    const maxStTotal = topStations[0].total || 1;
-    const barW = w1 - 9;
-    topStations.slice(0, 5).forEach((st, idx) => {
-      const sy = stSectionY + 11.5 + idx * 8.5;
-      if (sy + 3 > p2Y + p2H - 2) return;
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.6);
-      doc.setTextColor(11, 42, 91);
-      doc.text(`${idx + 1}. ${st.name}`, p1X + 4.5, sy);
-
-      doc.setTextColor(51, 65, 85);
-      doc.text(`${N(st.total)} (${st.sharePct}%)`, p1X + w1 - 4.5, sy, {
-        align: 'right'
-      });
-
-      const fillW = Math.max(2, (barW * st.total) / maxStTotal);
-      doc.setFillColor(226, 232, 240);
-      doc.roundedRect(p1X + 4.5, sy + 1.5, barW, 1.8, 0.9, 0.9, 'F');
-      doc.setFillColor(21, 101, 216);
-      doc.roundedRect(p1X + 4.5, sy + 1.5, fillW, 1.8, 0.9, 0.9, 'F');
-    });
-  } else {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.8);
-    doc.setTextColor(100, 116, 139);
-    doc.text(
-      'Belum ada data penumpang per stasiun pada periode posko ini.',
-      p1X + 4.5,
-      stSectionY + 11.5
-    );
-  }
-
   // Panel 2: Ringkasan Operasi
   const p2X = p1X + w1 + pGap;
-  drawPanelFrame(p2X, w2, 'Ringkasan Operasi');
+  drawPanelFrame(p2X, p2Y, w2, p2H, 'Ringkasan Operasi', 'insights');
 
   const kvRows: { label: string; value: string; sub?: boolean }[] = [
     { label: 'Total perjalanan', value: `${N(totalPerka)} KA` },
@@ -677,36 +664,93 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
         ? `${((sumDt / sumTotalTrip) * 100).toFixed(1)}%`
         : '-'
     },
-    { label: 'Gangguan tercatat', value: String(incidentCount) },
-    ...Object.entries(byClass).map(([cls, count]) => ({
-      label: `- ${cls}`,
-      value: String(count),
-      sub: true
-    }))
+    { label: 'Gangguan tercatat', value: String(incidentCount) }
   ];
 
   let kvy = p2Y + 17;
   kvRows.forEach((row, idx) => {
     if (kvy > p2Y + p2H - 6) return;
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(row.sub ? 7.6 : 8.2);
-    doc.setTextColor(row.sub ? 92 : 16, row.sub ? 111 : 34, row.sub ? 140 : 63);
-    doc.text(row.label, p2X + (row.sub ? 7 : 4.5), kvy);
+    doc.setFontSize(8.2);
+    doc.setTextColor(16, 34, 63);
+    doc.text(row.label, p2X + 4.5, kvy);
 
     doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
     doc.setTextColor(11, 42, 91);
     doc.text(row.value, p2X + w2 - 4.5, kvy, { align: 'right' });
 
     if (idx < kvRows.length - 1) {
       doc.setDrawColor(238, 244, 252);
-      doc.line(p2X + 4, kvy + 2.8, p2X + w2 - 4, kvy + 2.8);
+      doc.line(p2X + 4, kvy + 2.3, p2X + w2 - 4, kvy + 2.3);
     }
-    kvy += row.sub ? 7.2 : 8.8;
+    kvy += 6.6;
   });
+
+  // Row 2 Panel 2: Rekapitulasi Gangguan (dipisah dari Ringkasan Operasi, sejajar dengan 5 Stasiun Teramai)
+  drawPanelFrame(p2X, stationPanelY, w2, stationPanelH, 'Rekapitulasi Gangguan', 'warning');
+  const recapX = p2X + 4.5;
+  const recapW = w2 - 9;
+  const tableHeaderY = stationPanelY + 16;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  doc.setTextColor(92, 111, 140);
+  doc.text('KLASIFIKASI', recapX, tableHeaderY);
+  doc.text('JUMLAH', recapX + recapW, tableHeaderY, { align: 'right' });
+  doc.setDrawColor(238, 244, 252);
+  doc.line(recapX, tableHeaderY + 2.5, recapX + recapW, tableHeaderY + 2.5);
+
+  const recapRows = Object.entries(byClass);
+  const recapRowHeight = 6.5;
+  const displayedRecapRows = recapRows.length ? recapRows : [['Tidak ada gangguan tercatat.', 0] as [string, number]];
+  displayedRecapRows.forEach(([classification, count], rowIndex) => {
+    const rowY = tableHeaderY + 7 + rowIndex * recapRowHeight;
+    if (rowY > stationPanelY + stationPanelH - 3) return;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(recapRows.length ? 16 : 92, recapRows.length ? 34 : 111, recapRows.length ? 63 : 140);
+    doc.text(classification, recapX, rowY);
+    if (recapRows.length) {
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(11, 42, 91);
+      doc.text(String(count), recapX + recapW, rowY, { align: 'right' });
+    }
+    if (rowIndex < displayedRecapRows.length - 1) {
+      doc.setDrawColor(238, 244, 252);
+      doc.line(recapX, rowY + 2.5, recapX + recapW, rowY + 2.5);
+    }
+  });
+
+  // Row 2 Panel 1: 5 Stasiun Teramai
+  drawPanelFrame(p1X, stationPanelY, w1, stationPanelH, '5 Stasiun Teramai', 'leaderboard');
+  if (topStations && topStations.length > 0) {
+    const maxStTotal = topStations[0].total || 1;
+    const barW = w1 - 9;
+    topStations.slice(0, 5).forEach((st, idx) => {
+      const sy = stationPanelY + 15.5 + idx * 8.2;
+      if (sy + 4 > stationPanelY + stationPanelH - 2) return;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(11, 42, 91);
+      doc.text(`${idx + 1}. ${st.name}`, p1X + 4.5, sy);
+      doc.setTextColor(51, 65, 85);
+      doc.text(`${N(st.total)} (${st.sharePct}%)`, p1X + w1 - 4.5, sy, { align: 'right' });
+      const fillW = Math.max(2, (barW * st.total) / maxStTotal);
+      doc.setFillColor(226, 232, 240);
+      doc.roundedRect(p1X + 4.5, sy + 1.8, barW, 1.6, 0.8, 0.8, 'F');
+      doc.setFillColor(21, 101, 216);
+      doc.roundedRect(p1X + 4.5, sy + 1.8, fillW, 1.6, 0.8, 0.8, 'F');
+    });
+  } else {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Belum ada data penumpang per stasiun pada periode posko ini.', p1X + 4.5, stationPanelY + 18);
+  }
 
   // Panel 3: Catatan Analisis
   const p3X = p2X + w2 + pGap;
-  drawPanelFrame(p3X, w3, 'Catatan Analisis');
+  drawPanelFrame(p3X, p2Y, w3, p2H, 'Catatan Analisis', 'lightbulb');
 
   const peakLabel = peakDay ? getDayLabel(peakDay[1]) : null;
   const notes: string[] = noteTexts || [
@@ -717,8 +761,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
       ? `Terdapat ${highLfCount} hari dengan load factor >= 90% yang memerlukan perhatian kapasitas.`
       : 'Belum ada hari dengan load factor >= 90%.',
     `Prediksi memakai asumsi kenaikan ${settings.growthPct}% dari rerata 2 tahun sebelumnya (dapat diubah di Master Data).`,
-    `Mode perbandingan terhadap Musim ${compYear}/${compYear + 1} (${
-      hasR ? 'basis realisasi' : 'belum ada realisasi'
+    `Mode perbandingan terhadap Musim ${compYear}/${compYear + 1} (${hasR ? 'basis realisasi' : 'belum ada realisasi'
     }).`
   ];
 
@@ -735,7 +778,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
   });
 
   // Page 2 Footer Source Box
-  const srcY = p2Y + p2H + 5; // 183
+  const srcY = 183;
   doc.setFillColor(250, 252, 255);
   doc.setDrawColor(207, 224, 245);
   doc.setLineWidth(0.35);

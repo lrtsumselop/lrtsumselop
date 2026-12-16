@@ -1278,6 +1278,23 @@ export async function resetAllPoskoConfigurations(): Promise<void> {
   }
 }
 
+export async function deletePoskoConfiguration(id: string): Promise<void> {
+  try {
+    const daysSnap = await getDocs(collection(db, 'posko_plans', id, 'days'));
+    if (!daysSnap.empty) {
+      const batch = writeBatch(db);
+      daysSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'posko_plans', id));
+    batch.delete(doc(db, 'posko_configs', id));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `posko_configs/${id}`);
+  }
+}
+
 export async function addStation(name: string, order: number): Promise<void> {
   const id = `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `stations/${id}`;
