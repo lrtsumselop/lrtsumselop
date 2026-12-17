@@ -1836,19 +1836,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
-                      <text
-                        x={chartData.X(d)}
-                        y={cy + dy}
-                        textAnchor="middle"
-                        fontSize={isPeak ? '10' : '8.2'}
-                        fontWeight="800"
-                        fill="#a855f7"
-                        stroke="#ffffff"
-                        strokeWidth="3.5"
-                        paintOrder="stroke"
-                      >
-                        {N(v)}
-                      </text>
                       {showLabelPred && (
                         <text
                           x={chartData.X(d)}
@@ -1884,19 +1871,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
-                      <text
-                        x={chartData.X(d)}
-                        y={cy + dy}
-                        textAnchor="middle"
-                        fontSize={isPeak ? '9.2' : '8'}
-                        fontWeight="800"
-                        fill="#d99b00"
-                        stroke="#ffffff"
-                        strokeWidth="3.5"
-                        paintOrder="stroke"
-                      >
-                        {N(v)}
-                      </text>
                       {showLabelComp && (
                         <text
                           x={chartData.X(d)}
@@ -1938,19 +1912,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       stroke="#ffffff"
                       strokeWidth="1.5"
                     />
-                    <text
-                      x={chartData.X(d)}
-                      y={cy + dy}
-                      textAnchor="middle"
-                      fontSize={isPeak ? '10' : '8.4'}
-                      fontWeight={isPeak ? '800' : '700'}
-                      fill="#1749f5"
-                      stroke="#ffffff"
-                      strokeWidth="3.5"
-                      paintOrder="stroke"
-                    >
-                      {N(v)}
-                    </text>
                     {showLabelMain && (
                       <text
                         x={chartData.X(d)}
