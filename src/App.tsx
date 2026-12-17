@@ -272,12 +272,14 @@ export default function App() {
         return day.date === expected;
       });
     if (isComplete) {
+      const dayPred = selectedPlanDays.map((day) => day.predictedPassengers ?? null);
+      const completeConfigPred = dayPred.every((value) => value != null && Number.isFinite(value) && value >= 0);
       const activePlan: OperatingPlan = {
         k: selectedPlanDays.map((day) => day.regular + day.additional),
         rg: selectedPlanDays.map((day) => day.regular),
         tb: selectedPlanDays.map((day) => day.additional),
         capacity: selectedPlanDays.map((day) => day.capacity),
-        ...(plans[activePoskoConfig.id]?.pred ? { pred: plans[activePoskoConfig.id].pred } : {}),
+        ...(completeConfigPred ? { pred: dayPred } : plans[activePoskoConfig.id]?.pred ? { pred: plans[activePoskoConfig.id].pred } : {}),
         days: selectedPlanDays
       };
       viewPlans[activePoskoConfig.id] = activePlan;
@@ -506,6 +508,7 @@ export default function App() {
               history={history}
               settings={viewSettings}
               poskoConfig={activePoskoConfig}
+              poskoConfigs={poskoConfigs}
               onToast={showToast}
             />
           )}

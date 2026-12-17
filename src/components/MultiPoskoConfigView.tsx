@@ -179,7 +179,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
     return unsub;
   }, [existing]);
 
-  const setRow = (date: string, field: 'regular' | 'additional' | 'capacity', value: string) => {
+  const setRow = (date: string, field: 'regular' | 'additional' | 'capacity' | 'predictedPassengers', value: string) => {
     if (rowsPoskoId !== poskoId) {
       setRowsPoskoId(poskoId);
       setRows([]);
@@ -206,7 +206,8 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
         date,
         regular: legacyPlan.rg?.[source] == null ? NaN : Number(legacyPlan.rg[source]),
         additional: legacyPlan.tb?.[source] == null ? NaN : Number(legacyPlan.tb[source]),
-        capacity: legacyPlan.capacity?.[source] == null ? NaN : Number(legacyPlan.capacity[source])
+        capacity: legacyPlan.capacity?.[source] == null ? NaN : Number(legacyPlan.capacity[source]),
+        ...(legacyPlan.pred?.[source] != null ? { predictedPassengers: Number(legacyPlan.pred[source]) } : {})
       }];
     });
     setRows(importedRows);
@@ -297,6 +298,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
       onToast(`Lengkapi Reguler, Tambahan, dan Kapasitas pada ${dateLabel(days[missing])}. Gunakan 0 bila memang tidak ada.`);
       return;
     }
+    const rowsToSave = completeRows as PlannedDay[];
     const endDate = days[days.length - 1];
     const config: PoskoConfig = {
       id: poskoId,
@@ -314,9 +316,9 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
     };
     setBusy(true);
     try {
-      await savePoskoConfiguration(config, completeRows as PlannedDay[]);
+      await savePoskoConfiguration(config, rowsToSave);
       onSelectPosko(config.id);
-      onToast(`${config.title} disimpan bersama ${total} hari Renop dan kapasitas.`);
+      onToast(`${config.title} disimpan bersama ${total} hari Renop, kapasitas, dan prediksi per tanggal yang diisi.`);
     } catch (error) {
       onToast(error instanceof Error ? error.message : 'Gagal menyimpan konfigurasi posko.');
     } finally {
@@ -459,7 +461,7 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
 
       <div className="p-4 rounded-xl bg-[#f7faff] border border-[#dce8f8] mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div><h3 className="m-0 text-[#0b2a5b]">3. Rencana Operasi &amp; Kapasitas</h3><p className="text-xs text-[#5c6f8c] mb-0">Total Renop dihitung otomatis: Reguler + Tambahan. Tanggal mengikuti rentang di atas.</p></div>
+          <div><h3 className="m-0 text-[#0b2a5b]">3. Prediksi Penumpang, Rencana Operasi &amp; Kapasitas</h3><p className="text-xs text-[#5c6f8c] mb-0">Total Renop dihitung otomatis: Reguler + Tambahan. Tanggal mengikuti rentang di atas.</p></div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn sec" onClick={() => {
               setRows(days.map((date) => ({ date, regular: 0, additional: 0, capacity: 0 })));
@@ -473,20 +475,20 @@ export const MultiPoskoConfigView: React.FC<MultiPoskoConfigViewProps> = ({
         {type === 'lebaran' && <p className="text-xs p-2 rounded bg-blue-50 text-blue-900">Contoh Excel: 6 Mar–8 Apr 2026, H1 21 Mar, 34 hari, pembagian 7 + 18 + 9 hari.</p>}
         <div style={{ maxHeight: 460, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 10 }}>
           <table className="w-full text-sm">
-            <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}><tr><th className="p-2 text-left">Tanggal / label H</th><th className="p-2">Reguler (KA)</th><th className="p-2">Tambahan (KA)</th><th className="p-2">Total Renop</th><th className="p-2">Kapasitas tempat duduk</th></tr></thead>
+            <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}><tr><th className="p-2 text-left">Tanggal / label H</th><th className="p-2">Prediksi Volpen</th><th className="p-2">Reguler (KA)</th><th className="p-2">Tambahan (KA)</th><th className="p-2">Total Renop</th><th className="p-2">Kapasitas tempat duduk</th></tr></thead>
             <tbody>{days.map((date, index) => {
               const row = rowMap[date];
               const anchor = type === 'nataru' ? toISODate(year, 12, 31) : anchorDate;
               const anchorIndex = anchor ? Math.round((new Date(`${anchor}T00:00:00`).getTime() - new Date(`${startDate}T00:00:00`).getTime()) / 86400000) : -1;
               const hLabel = anchorIndex < 0 ? `Hari ${index + 1}` : index < anchorIndex ? `H-${anchorIndex - index}` : index === anchorIndex ? 'H1' : index === anchorIndex + 1 ? 'H2' : `H+${index - anchorIndex - 1}`;
               const segment = index < Number(phase1Days) ? phase1Label : index < Number(phase1Days) + Number(phase2Days) ? phase2Label : phase3Label;
-              const input = (field: 'regular' | 'additional' | 'capacity', label: string) => {
+              const input = (field: 'regular' | 'additional' | 'capacity' | 'predictedPassengers', label: string, optional = false) => {
                 const value = row?.[field];
-                const invalid = !Number.isInteger(value) || Number(value) < 0;
+                const invalid = !optional && (!Number.isInteger(value) || Number(value) < 0);
                 return <input aria-label={`${label} ${date}`} className="nataru-input text-right" style={validationAttempted && invalid ? INVALID_FIELD_STYLE : MANUAL_FIELD_STYLE} type="number" min="0" step="1" value={Number.isFinite(value) ? value : ''} onChange={(e) => setRow(date, field, e.target.value)} />;
               };
               const totalRenop = row && Number.isFinite(row.regular) && Number.isFinite(row.additional) ? row.regular + row.additional : '—';
-              return <tr key={date} style={{ borderTop: '1px solid var(--line)' }}><td className="p-2 whitespace-nowrap" style={AUTO_FIELD_STYLE}>{dateLabel(date)}<br /><span className="text-xs text-[#5c6f8c]">{hLabel} · {segment} · otomatis</span></td><td className="p-2">{input('regular', 'Renop Reguler *')}</td><td className="p-2">{input('additional', 'Renop Tambahan *')}</td><td className="p-2 text-center font-semibold" style={AUTO_FIELD_STYLE}>{totalRenop}<br /><span className="text-xs font-normal">otomatis</span></td><td className="p-2">{input('capacity', 'Kapasitas *')}</td></tr>;
+              return <tr key={date} style={{ borderTop: '1px solid var(--line)' }}><td className="p-2 whitespace-nowrap" style={AUTO_FIELD_STYLE}>{dateLabel(date)}<br /><span className="text-xs text-[#5c6f8c]">{hLabel} · {segment} · otomatis</span></td><td className="p-2">{input('predictedPassengers', 'Prediksi Volpen', true)}</td><td className="p-2">{input('regular', 'Renop Reguler *')}</td><td className="p-2">{input('additional', 'Renop Tambahan *')}</td><td className="p-2 text-center font-semibold" style={AUTO_FIELD_STYLE}>{totalRenop}<br /><span className="text-xs font-normal">otomatis</span></td><td className="p-2">{input('capacity', 'Kapasitas *')}</td></tr>;
             })}</tbody>
           </table>
           {!days.length && <p className="p-4 text-sm text-[#8a3b00]">Pilih tanggal mulai dan durasi untuk membentuk baris rencana.</p>}

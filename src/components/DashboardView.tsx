@@ -153,7 +153,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () => buildSeries(compYear, history, dailyMap, settings, true),
     [compYear, history, dailyMap, settings]
   );
-  const P = useMemo(
+  const baseP = useMemo(
     () => buildPrediction(mainYear, history, dailyMap, settings.growthPct, settings, plans, true),
     [mainYear, history, dailyMap, settings, plans]
   );
@@ -179,7 +179,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       const alignPrediction = (values?: (number | null)[]) =>
         Array.from({ length: totalDays }, (_, index) => {
           const sourceIndex = index + offset;
-          if (sourceIndex < 0 || sourceIndex >= (values?.length || 0)) return 0;
+          if (sourceIndex < 0 || sourceIndex >= (values?.length || 0)) return null;
           const value = values?.[sourceIndex];
           return value == null ? null : Number(value) || 0;
         });
@@ -194,9 +194,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
     [isNataru, mainYear, plans, totalDays, poskoConfig, posko.mode]
   );
-  // When a workbook has been imported for the selected year, its PERKA and
-  // capacity series are the infographic source as well.
+  // For a configured posko, saved daily values are the source for the chart.
   const renopPlan = configuredRenopPlan;
+  const P = useMemo(() => {
+    if (poskoConfig) {
+      const dailyConfigPred = renopPlan?.days?.map((day) => day.predictedPassengers);
+      if (dailyConfigPred?.length === totalDays &&
+        dailyConfigPred.every((value) => value != null && Number.isFinite(value) && value >= 0)) {
+        return dailyConfigPred as number[];
+      }
+      return baseP;
+    }
+    const customPred = renopPlan?.pred;
+    if (customPred && customPred.some((v) => v != null && Number.isFinite(v))) {
+      return Array.from({ length: totalDays }, (_, d) => customPred[d] ?? null);
+    }
+    return baseP;
+  }, [poskoConfig, renopPlan, totalDays, baseP]);
   const renopSeries = renopPlan?.k ?? [];
   const renopReguler = renopPlan?.rg ?? [];
   const renopTambahan = renopPlan?.tb ?? [];
@@ -1822,6 +1836,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
+                      <text
+                        x={chartData.X(d)}
+                        y={cy + dy}
+                        textAnchor="middle"
+                        fontSize={isPeak ? '10' : '8.2'}
+                        fontWeight="800"
+                        fill="#a855f7"
+                        stroke="#ffffff"
+                        strokeWidth="3.5"
+                        paintOrder="stroke"
+                      >
+                        {N(v)}
+                      </text>
                       {showLabelPred && (
                         <text
                           x={chartData.X(d)}
@@ -1857,6 +1884,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         stroke="#ffffff"
                         strokeWidth="1.3"
                       />
+                      <text
+                        x={chartData.X(d)}
+                        y={cy + dy}
+                        textAnchor="middle"
+                        fontSize={isPeak ? '9.2' : '8'}
+                        fontWeight="800"
+                        fill="#d99b00"
+                        stroke="#ffffff"
+                        strokeWidth="3.5"
+                        paintOrder="stroke"
+                      >
+                        {N(v)}
+                      </text>
                       {showLabelComp && (
                         <text
                           x={chartData.X(d)}
@@ -1898,6 +1938,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       stroke="#ffffff"
                       strokeWidth="1.5"
                     />
+                    <text
+                      x={chartData.X(d)}
+                      y={cy + dy}
+                      textAnchor="middle"
+                      fontSize={isPeak ? '10' : '8.4'}
+                      fontWeight={isPeak ? '800' : '700'}
+                      fill="#1749f5"
+                      stroke="#ffffff"
+                      strokeWidth="3.5"
+                      paintOrder="stroke"
+                    >
+                      {N(v)}
+                    </text>
                     {showLabelMain && (
                       <text
                         x={chartData.X(d)}

@@ -817,6 +817,9 @@ export function subscribePoskoPlan(
         regular: Number(raw.regular),
         additional: Number(raw.additional),
         capacity: Number(raw.capacity),
+        ...(typeof raw.predictedPassengers === 'number' && Number.isFinite(raw.predictedPassengers)
+          ? { predictedPassengers: raw.predictedPassengers }
+          : {}),
         ...(typeof raw.updatedBy === 'string' ? { updatedBy: raw.updatedBy } : {}),
         ...(raw.updatedAt ? { updatedAt: raw.updatedAt } : {})
       };
@@ -831,8 +834,7 @@ export function subscribePoskoPlan(
 
 export async function savePoskoConfiguration(
   config: PoskoConfig,
-  days: PlannedDay[],
-  prediction?: (number | null)[] | null
+  days: PlannedDay[]
 ): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Pengguna belum login.');
@@ -863,9 +865,9 @@ export async function savePoskoConfiguration(
   if (days.some((day) => ![day.regular, day.additional, day.capacity].every((n) => Number.isInteger(n) && n >= 0))) {
     throw new Error('Renop dan kapasitas harus berupa bilangan bulat nol atau lebih.');
   }
-  if (prediction !== undefined && prediction !== null &&
-    (prediction.length !== days.length || prediction.some((value) => value !== null && (!Number.isFinite(value) || value < 0)))) {
-    throw new Error('Prediksi spreadsheet harus memiliki satu nilai (angka atau sel kosong) untuk setiap tanggal posko.');
+  if (days.some((day) => day.predictedPassengers !== undefined &&
+    (!Number.isInteger(day.predictedPassengers) || day.predictedPassengers < 0 || day.predictedPassengers > 10000000))) {
+    throw new Error('Prediksi penumpang harus berupa bilangan bulat antara 0 dan 10.000.000.');
   }
 
   const configRef = doc(db, 'posko_configs', config.id);
@@ -907,22 +909,13 @@ export async function savePoskoConfiguration(
       regular: day.regular,
       additional: day.additional,
       capacity: day.capacity,
+      ...(Number.isInteger(day.predictedPassengers) && (day.predictedPassengers as number) >= 0
+        ? { predictedPassengers: day.predictedPassengers }
+        : {}),
       updatedBy: uid,
       updatedAt: timestamp
     });
   });
-  if (prediction !== undefined) {
-    const importedPlanRef = doc(db, 'plans', config.id);
-    batch.set(importedPlanRef, {
-      k: days.map((day) => day.regular + day.additional),
-      rg: days.map((day) => day.regular),
-      tb: days.map((day) => day.additional),
-      capacity: days.map((day) => day.capacity),
-      pred: prediction ?? deleteField(),
-      updatedBy: uid,
-      updatedAt: timestamp
-    }, { merge: true });
-  }
   try {
     await batch.commit();
   } catch (error) {

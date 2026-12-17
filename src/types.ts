@@ -31,6 +31,7 @@ export interface PlannedDay {
   regular: number;
   additional: number;
   capacity: number;
+  predictedPassengers?: number;
   updatedBy?: string;
   updatedAt?: unknown;
 }

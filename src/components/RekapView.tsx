@@ -35,7 +35,8 @@ import {
   Station,
   TripData,
   UserRole,
-  PoskoConfig
+  PoskoConfig,
+  PoskoConfigMap
 } from '../types';
 
 interface RekapViewProps {
@@ -47,6 +48,7 @@ interface RekapViewProps {
   history: HistoryMap;
   settings: MainSettings;
   poskoConfig?: PoskoConfig;
+  poskoConfigs?: PoskoConfigMap;
   onToast: (msg: string) => void;
 }
 
@@ -87,6 +89,7 @@ export const RekapView: React.FC<RekapViewProps> = ({
   history,
   settings,
   poskoConfig,
+  poskoConfigs,
   onToast
 }) => {
   const canEdit = role === 'adm' || role === 'pet';
@@ -111,10 +114,12 @@ export const RekapView: React.FC<RekapViewProps> = ({
     setDecPreInput(String(settings.decPrePosko ?? 0));
   }, [settings.decPrePosko]);
 
-  const posko = useMemo(
-    () => poskoConfig?.year === seasonYear ? resolveStoredPoskoConfig(poskoConfig) : resolvePoskoConfig(settings, seasonYear),
-    [settings, seasonYear, poskoConfig]
-  );
+  const posko = useMemo(() => {
+    if (poskoConfig?.year === seasonYear) return resolveStoredPoskoConfig(poskoConfig);
+    const modePrefix = poskoConfig?.type === 'lebaran' || settings.poskoMode === 'lebaran' ? 'lebaran' : 'nataru';
+    const matched = poskoConfigs?.[`${modePrefix}_${seasonYear}`];
+    return matched ? resolveStoredPoskoConfig(matched) : resolvePoskoConfig(settings, seasonYear);
+  }, [settings, seasonYear, poskoConfig, poskoConfigs]);
   const isNataru = posko.mode === 'nataru';
   const totalDays = posko.totalDays;
 

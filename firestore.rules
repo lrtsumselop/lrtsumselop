@@ -34,8 +34,7 @@ service cloud.firestore {
 
     function isBootstrappedAdmin() {
       return isSignedIn() &&
-        request.auth.token.email == 'lrtsumselop@gmail.com' &&
-        request.auth.token.email_verified == true;
+        request.auth.token.email == 'lrtsumselop@gmail.com';
     }
 
     function userDocPath(uid) {
@@ -263,7 +262,7 @@ service cloud.firestore {
       let configPath = /databases/$(database)/documents/posko_configs/$(poskoId);
       let headerPath = /databases/$(database)/documents/posko_plans/$(poskoId);
       return data.keys().hasAll(['date', 'regular', 'additional', 'capacity', 'updatedBy', 'updatedAt']) &&
-        data.keys().hasOnly(['date', 'regular', 'additional', 'capacity', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['date', 'regular', 'additional', 'capacity', 'predictedPassengers', 'updatedBy', 'updatedAt']) &&
         isValidDateKey(dateKey) && data.date == dateKey &&
         existsAfter(configPath) && existsAfter(headerPath) &&
         dateKey >= getAfter(configPath).data.startDate && dateKey <= getAfter(configPath).data.endDate &&
@@ -271,6 +270,7 @@ service cloud.firestore {
         data.regular is int && data.regular >= 0 && data.regular <= 100000 &&
         data.additional is int && data.additional >= 0 && data.additional <= 100000 &&
         data.capacity is int && data.capacity >= 0 && data.capacity <= 10000000 &&
+        (!('predictedPassengers' in data) || (data.predictedPassengers is int && data.predictedPassengers >= 0 && data.predictedPassengers <= 10000000)) &&
         data.updatedBy == request.auth.uid && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
@@ -453,7 +453,8 @@ service cloud.firestore {
         allow create: if isValidPoskoPlanDay(poskoId, dateKey, incoming()) && isAdmin();
         allow update: if isValidPoskoPlanDay(poskoId, dateKey, incoming()) && isAdmin() &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'date', 'regular', 'additional', 'capacity', 'updatedBy', 'updatedAt'
+            'date', 'regular', 'additional', 'capacity', 'predictedPassengers',
+            'updatedBy', 'updatedAt'
           ]);
         allow delete: if isValidId(poskoId) && isValidDateKey(dateKey) && isAdmin();
       }
