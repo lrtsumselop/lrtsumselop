@@ -1,0 +1,418 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 4911
+>>
+stream
+0.5670000000000001 w
+0 G
+0.04 0.16 0.36 rg
+0. 841.8899999999999864 595.2755905511811534 -79.3700787401574814 re
+f
+BT
+/F2 16 Tf
+18.3999999999999986 TL
+1. g
+51.0236220472441033 803.6222834645668627 Td
+(BERITA ACARA SERAH TERIMA \(BAST\)) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+1. g
+51.0236220472441033 782.3624409448818824 Td
+(Nomor: BAST/LRT-SS/2026/12/001  |  Tanggal: 17 Desember 2026) Tj
+ET
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.063 0.133 0.247 rg
+51.0236220472441033 739.8427559055118081 Td
+(Pada hari ini, Kamis, 17 Desember 2026, telah dilaksanakan serah terima hasil pekerjaan pembuatan tools aplikasi) Tj
+T* (Dashboard Monitoring & Infografis \(Penggunaan Personal\) antara PIHAK PERTAMA \(Pengembang\) dan PIHAK KEDUA) Tj
+T* (\(Pengguna Personal - lrtsumselop@gmail.com\).) Tj
+ET
+BT
+/F2 10 Tf
+11.5 TL
+0.043 0.165 0.357 rg
+51.0236220472441033 694.2049606299212883 Td
+(1. Ruang Lingkup Pekerjaan yang Diserahterimakan) Tj
+ET
+BT
+/F2 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+51.0236220472441033 680.0317322834645211 Td
+(1. Dashboard Infografis) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+62.3622047244094517 669.2600787401574962 Td
+(Scorecard KPI \(Pra/Posko/Pasca/Keseluruhan\), Grafik Combo \(Realisasi, Prediksi, Pembanding, Kapasitas, Batang Perka) Tj
+T* (Reguler & Tambahan\), Kontrol Layer & Nominal, 5 Hari Tersibuk, 5 Stasiun Teramai, Ringkasan Operasi, Rekapitulasi) Tj
+T* (Gangguan, Catatan Analisis, dan Export PDF.) Tj
+ET
+BT
+/F2 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+51.0236220472441033 631.8427559055118081 Td
+(2. Input Harian) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+62.3622047244094517 621.0711023622046696 Td
+(Input penumpang per 13 stasiun, perjalanan KA & ketepatan \(Berangkat/Datang\), serta multiple input gangguan.) Tj
+ET
+BT
+/F2 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+51.0236220472441033 605.1970866141732586 Td
+(3. Rekap Data) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+62.3622047244094517 594.42543307086612 Td
+(Tabel rekapitulasi harian & historis, edit/hapus data, Impor Excel Historis, dan Ekspor Excel.) Tj
+ET
+BT
+/F2 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+51.0236220472441033 578.5514173228345953 Td
+(4. Master Data) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+62.3622047244094517 567.7797637795275705 Td
+(Konfigurasi Posko Multi-Mode \(Nataru, Lebaran, Reguler/Kustom\) + Renop & Kapasitas, Master Stasiun & Klasifikasi, serta) Tj
+T* (Manajemen Akun & Role \(Admin, Kepala, Petugas, Viewer\).) Tj
+ET
+BT
+/F2 10 Tf
+11.5 TL
+0.043 0.165 0.357 rg
+51.0236220472441033 535.4648031496062686 Td
+(2. Serah Terima Aset & Akses Akun) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 521.291574803149615 Td
+(- Email & Akses Utama : lrtsumselop@gmail.com) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 509.3860629921259715 Td
+(- Source Code & Repository : GitHub \(lrtsumselop/lrtsumselop\)) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 497.480551181102328 Td
+(- Database & Autentikasi : Firebase \(Firestore, Auth, & Security Rules\)) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 485.5750393700787413 Td
+(- Hosting & Deployment : Vercel Production) Tj
+ET
+BT
+/F2 10 Tf
+11.5 TL
+0.043 0.165 0.357 rg
+51.0236220472441033 465.1655905511811397 Td
+(3. Nilai Pekerjaan, Garansi & Sifat Penggunaan) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 450.9923622047244294 Td
+(- Total Nilai Pekerjaan : Rp 3.600.000 \(DP Rp 1.000.000, Sisa Pelunasan Rp 2.600.000\).) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 439.0868503937008427 Td
+(- Garansi berlaku 2 \(dua\) minggu setelah pelunasan diterima \(perbaikan bug & perubahan minor sesuai scope\).) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+56.6929133858267775 427.181338582677256 Td
+(- Pernyataan Penggunaan Personal: Kedua belah pihak sepakat bahwa tools/aplikasi ini dibuat dan ditujukan murni untuk) Tj
+T* (penggunaan pribadi/perorangan \(personal\) dalam memudahkan pekerjaan, dan bukan merupakan proyek pengadaan, tender,) Tj
+T* (ataupun kontrak resmi dengan pemerintah, BUMN, maupun instansi/lembaga manapun.) Tj
+ET
+BT
+/F2 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+75.8997834645669514 364.8191338582677758 Td
+(PIHAK PERTAMA \(Pengembang\)) Tj
+ET
+BT
+/F2 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+380.6558070866142316 364.8191338582677758 Td
+(PIHAK KEDUA \(Pengguna Personal\)) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+80.4472834645669224 313.7955118110236299 Td
+(\( ________________________ \)) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.063 0.133 0.247 rg
+392.2583070866141384 313.7955118110236299 Td
+(\( ________________________ \)) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R ]
+/Count 1
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+6 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 5 0 R
+/F2 6 0 R
+/F3 7 0 R
+/F4 8 0 R
+/F5 9 0 R
+/F6 10 0 R
+/F7 11 0 R
+/F8 12 0 R
+/F9 13 0 R
+/F10 14 0 R
+/F11 15 0 R
+/F12 16 0 R
+/F13 17 0 R
+/F14 18 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+19 0 obj
+<<
+/Producer (jsPDF 4.2.1)
+/CreationDate (D:20261217135807+07'00')
+>>
+endobj
+20 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000005115 00000 n 
+0000006932 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000005172 00000 n 
+0000005297 00000 n 
+0000005427 00000 n 
+0000005560 00000 n 
+0000005697 00000 n 
+0000005820 00000 n 
+0000005949 00000 n 
+0000006081 00000 n 
+0000006217 00000 n 
+0000006345 00000 n 
+0000006472 00000 n 
+0000006601 00000 n 
+0000006734 00000 n 
+0000006836 00000 n 
+0000007180 00000 n 
+0000007266 00000 n 
+trailer
+<<
+/Size 21
+/Root 20 0 R
+/Info 19 0 R
+/ID [ <5EE7BBED35725A63B83FF5FDF203F6FE> <5EE7BBED35725A63B83FF5FDF203F6FE> ]
+>>
+startxref
+7370
+%%EOF

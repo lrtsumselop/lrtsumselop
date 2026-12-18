@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { dm, HF, HR, N, seasonDate } from '../constants/initialData';
+import { dm, HF, HR, LOAD_FACTOR_SEATS_PER_TRAIN, N, seasonDate } from '../constants/initialData';
 import { MainSettings } from '../types';
 
 export interface PdfDeltaItem {
@@ -591,7 +591,7 @@ export async function exportDashboardPdf(params: ExportPdfParams): Promise<void>
       const dl = getDayLabel(i);
       const ry = tblY + 7.5 + idx * 8.2;
       const perka = perkaSeries[i] || 0;
-      const cap = perka * settings.seatsPerTrain;
+      const cap = perka * LOAD_FACTOR_SEATS_PER_TRAIN;
       const lf = perka > 0 && cap > 0 ? (v / cap) * 100 : null;
       const barRgb: [number, number, number] =
         lf == null

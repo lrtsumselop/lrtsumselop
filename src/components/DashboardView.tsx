@@ -14,6 +14,7 @@ import {
   getHistorySeason,
   HF,
   HR,
+  LOAD_FACTOR_SEATS_PER_TRAIN,
   MF,
   N,
   pairStats,
@@ -587,7 +588,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const ks = M.k
       .map((k, i) =>
         R[i] != null && k > 0
-          ? ([k, R[i] as number, M.capacity[i] || k * settings.seatsPerTrain] as [number, number, number])
+          ? ([k, R[i] as number, k * LOAD_FACTOR_SEATS_PER_TRAIN] as [number, number, number])
           : null
       )
       .filter((x): x is [number, number, number] => x !== null);
@@ -630,7 +631,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const peakDay = busyDays[0];
     const highLfCount = M.k.reduce((cnt, k, i) => {
       const pax = R[i];
-      const cap = M.capacity[i] || k * settings.seatsPerTrain;
+      const cap = k * LOAD_FACTOR_SEATS_PER_TRAIN;
       return pax != null && k > 0 && cap > 0 && pax / cap >= 0.9
         ? cnt + 1
         : cnt;
@@ -650,7 +651,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       highLfCount,
       filledCount
     };
-  }, [M, R, posko.startDate, posko.endDate, settings.seatsPerTrain, incidents, dailyMap]);
+  }, [M, R, posko.startDate, posko.endDate, incidents, dailyMap]);
 
   const toggleLayer = (k: 'pred' | 'comp' | 'cap' | 'bar') => {
     setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
@@ -1036,7 +1037,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         })(),
         sourceText: isNataru
           ? undefined
-          : `Sumber: Data ${posko.shortName} (volume penumpang, perjalanan KA, dan gangguan). Kapasitas = jumlah perjalanan x ${settings.seatsPerTrain} kursi.`,
+          : `Sumber: Data ${posko.shortName} (volume penumpang, perjalanan KA, dan gangguan). Load Factor = penumpang ÷ (Perka × ${LOAD_FACTOR_SEATS_PER_TRAIN} kursi).`,
         fileName: isNataru
           ? `Infografis_Nataru_${mainYear}_${mainYear + 1}.pdf`
           : `Infografis_${posko.shortName.replace(/\s+/g, '_')}.pdf`
@@ -2291,7 +2292,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {panelData.busyDays.length ? (
                     panelData.busyDays.map(([v, i]) => {
                       const perka = M.k[i] || 0;
-                      const cap = perka * settings.seatsPerTrain;
+                      const cap = perka * LOAD_FACTOR_SEATS_PER_TRAIN;
                       const lf = perka > 0 && cap > 0 ? (v / cap) * 100 : null;
                       const barColor =
                         lf == null

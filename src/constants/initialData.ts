@@ -52,6 +52,8 @@ export const DEFAULT_SETTINGS: MainSettings = {
   period2Days: 18
 };
 
+export const LOAD_FACTOR_SEATS_PER_TRAIN = 332;
+
 export const DEC_PRE_POSKO_HISTORY: Record<number, number> = {
   2025: 122349
 };

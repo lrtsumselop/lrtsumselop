@@ -25,6 +25,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_STATIONS,
   dateKey,
+  LOAD_FACTOR_SEATS_PER_TRAIN,
   resolveStoredPoskoConfig
 } from '../constants/initialData';
 import {
@@ -864,6 +865,9 @@ export async function savePoskoConfiguration(
   }
   if (days.some((day) => ![day.regular, day.additional, day.capacity].every((n) => Number.isInteger(n) && n >= 0))) {
     throw new Error('Renop dan kapasitas harus berupa bilangan bulat nol atau lebih.');
+  }
+  if (days.some((day) => day.capacity !== (day.regular + day.additional) * LOAD_FACTOR_SEATS_PER_TRAIN)) {
+    throw new Error(`Kapasitas harus sama dengan Total Renop × ${LOAD_FACTOR_SEATS_PER_TRAIN} kursi per TS.`);
   }
   if (days.some((day) => day.predictedPassengers !== undefined &&
     (!Number.isInteger(day.predictedPassengers) || day.predictedPassengers < 0 || day.predictedPassengers > 10000000))) {
