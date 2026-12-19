@@ -51,6 +51,8 @@ import {
 } from './types';
 
 export default function App() {
+  const isLeadershipMonitor = new URLSearchParams(window.location.search).get('monitor') === 'pimpinan' ||
+    window.location.pathname.replace(/\/+$/, '') === '/monitor-pimpinan';
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -347,6 +349,50 @@ export default function App() {
   const role = profile.role;
   const canInput = role === 'adm' || role === 'pet';
   const isAdmin = role === 'adm';
+
+  if (isLeadershipMonitor) {
+    if (role !== 'pim') {
+      return (
+        <div className="leadership-monitor-message">
+          <div>
+            <span className="mi" aria-hidden="true">lock</span>
+            <h1>Akses khusus pimpinan</h1>
+            <p>Masuk menggunakan akun yang memiliki peran Pimpinan untuk membuka dashboard monitor.</p>
+            <button type="button" className="btn sec" onClick={() => signOut(auth)}>
+              <span className="mi">logout</span>Keluar
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="leadership-monitor-page">
+        <header className="leadership-monitor-heading">
+          <div>
+            <h1>Dashboard Pimpinan</h1>
+            <p>Ringkasan operasional {activePosko.shortName}</p>
+          </div>
+          <button type="button" className="btn sec" onClick={() => signOut(auth)}>
+            <span className="mi">logout</span>Keluar
+          </button>
+        </header>
+        <main className="leadership-monitor-content">
+          <DashboardView
+            history={history}
+            plans={viewPlans}
+            poskoConfig={activePoskoConfig}
+            dailyMap={dailyMap}
+            incidents={incidents}
+            settings={viewSettings}
+            onToast={showToast}
+          />
+        </main>
+        {toastMsg && <div className="toast">{toastMsg}</div>}
+      </div>
+    );
+  }
+
   const pageTitles: Record<ActiveView, [string, string]> = {
     dash: [
       'Dashboard Infografis',

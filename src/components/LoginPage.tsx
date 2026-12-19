@@ -43,7 +43,7 @@ export const LoginPage: React.FC = () => {
       case 'auth/user-not-found':
       case 'auth/wrong-password':
       case 'auth/invalid-credential':
-        return 'Email atau kata sandi salah. Jika akun baru didaftarkan tanpa kata sandi, gunakan tab Aktivasi Akun.';
+        return 'Email atau kata sandi salah, atau akun belum diaktifkan. Pastikan email sudah didaftarkan Admin dan kata sandinya benar.';
       case 'auth/user-disabled':
         return 'Akun ini telah dinonaktifkan oleh Admin.';
       case 'auth/too-many-requests':
@@ -78,7 +78,17 @@ export const LoginPage: React.FC = () => {
       } else if (mode === 'invite') {
         await activateInvitedUser(trimmedEmail, password);
       } else {
-        await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        try {
+          await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        } catch (signInError) {
+          const code = (signInError as { code?: string })?.code || '';
+          if (!['auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential'].includes(code)) {
+            throw signInError;
+          }
+          // If the account was just added as an invitation in Master Data,
+          // activate it with this password instead of making the user switch tabs.
+          await activateInvitedUser(trimmedEmail, password);
+        }
       }
     } catch (err) {
       setErrorMsg(mapAuthError(err));

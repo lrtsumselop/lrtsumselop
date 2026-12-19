@@ -258,6 +258,74 @@ input[type='number'].nataru-input::-webkit-inner-spin-button {
   padding: 18px 24px 28px;
 }
 
+.leadership-monitor-page {
+  min-height: 100vh;
+  width: 100%;
+  padding: 16px clamp(12px, 2vw, 32px) 28px;
+  background: var(--bg);
+}
+
+.leadership-monitor-heading,
+.leadership-monitor-content {
+  width: min(1800px, 100%);
+  margin: 0 auto;
+}
+
+.leadership-monitor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.leadership-monitor-heading h1 {
+  margin: 0;
+  color: var(--navy);
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 800;
+}
+
+.leadership-monitor-heading p {
+  margin: 2px 0 0;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.leadership-monitor-message {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  text-align: center;
+}
+
+.leadership-monitor-message > div {
+  max-width: 440px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 32px rgba(11, 42, 91, 0.08);
+}
+
+.leadership-monitor-message > div > .mi {
+  color: var(--blue);
+  font-size: 30px;
+}
+
+.leadership-monitor-message h1 {
+  margin: 10px 0 6px;
+  color: var(--navy);
+  font-size: 20px;
+}
+
+.leadership-monitor-message p {
+  margin: 0 0 18px;
+  color: var(--mut);
+}
+
 /* Filter Bar */
 .bar {
   display: flex;
