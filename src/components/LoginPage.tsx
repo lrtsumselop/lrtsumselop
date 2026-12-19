@@ -82,12 +82,12 @@ export const LoginPage: React.FC = () => {
           await signInWithEmailAndPassword(auth, trimmedEmail, password);
         } catch (signInError) {
           const code = (signInError as { code?: string })?.code || '';
-          if (!['auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential'].includes(code)) {
-            throw signInError;
+          if (code === 'auth/user-not-found') {
+            setMode('invite');
+            setErrorMsg('Akun belum aktif. Jika email ini sudah didaftarkan Admin, lanjutkan aktivasi dan buat kata sandi.');
+            return;
           }
-          // If the account was just added as an invitation in Master Data,
-          // activate it with this password instead of making the user switch tabs.
-          await activateInvitedUser(trimmedEmail, password);
+          throw signInError;
         }
       }
     } catch (err) {
