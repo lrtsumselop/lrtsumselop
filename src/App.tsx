@@ -51,7 +51,7 @@ import {
 } from './types';
 
 export default function App() {
-  const isLeadershipMonitor = new URLSearchParams(window.location.search).get('monitor') === 'pimpinan' ||
+  const isLeadershipMonitorUrl = new URLSearchParams(window.location.search).get('monitor') === 'pimpinan' ||
     window.location.pathname.replace(/\/+$/, '') === '/monitor-pimpinan';
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -84,6 +84,8 @@ export default function App() {
 
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [dailyLoaded, setDailyLoaded] = useState(false);
+
+  const isLeadershipMonitor = isLeadershipMonitorUrl || profile?.role === 'pim';
 
   const seededCheckRef = useRef<string | null>(null);
 
@@ -136,6 +138,13 @@ export default function App() {
     });
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (profile?.role !== 'pim' || isLeadershipMonitorUrl) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('monitor', 'pimpinan');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [profile?.role, isLeadershipMonitorUrl]);
 
   // Ensure master lookup values exist; operational/history data stays in Firestore.
   useEffect(() => {
